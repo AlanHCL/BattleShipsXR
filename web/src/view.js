@@ -186,35 +186,6 @@ export function board(cell, color, opacity) {
   };
 }
 
-/** Sky, sea and floating rocks. Hidden in passthrough, where the room shows. */
-export function environment() {
-  const group = new THREE.Group();
-  const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(60, 24, 16),
-    new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: 'varying float h; void main(){ gl_FragColor = vec4(mix(vec3(.55,.75,.9), vec3(.03,.10,.28), smoothstep(-.05,.6,h)),1.); }',
-    }),
-  );
-  const sea = new THREE.Mesh(new THREE.CircleGeometry(60, 48), flat(0x0d4f73, { roughness: 0.4, flatShading: false }));
-  sea.rotation.x = -Math.PI / 2;
-  sea.position.y = -6;
-  // The platform the player stands on.
-  const deck = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.2, 0.2, 10), flat(0x5b4a3a, { flatShading: false }));
-  deck.position.set(0, -0.101, -0.65);
-  group.add(sky, sea, deck);
-  for (let i = 0; i < 14; i++) {
-    const angle = (i / 14) * Math.PI * 2;
-    const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5 + (i % 3) * 0.4), flat(0x6f7f6a));
-    const radius = 9 + (i % 4) * 3;
-    rock.position.set(Math.cos(angle) * radius, (i % 5) - 1, Math.sin(angle) * radius);
-    group.add(rock);
-  }
-  return group;
-}
-
 /** The remote opponent: a head and two hands, driven by their poses. */
 export function avatar() {
   const group = new THREE.Group();

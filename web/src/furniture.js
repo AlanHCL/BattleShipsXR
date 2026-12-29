@@ -5,7 +5,7 @@ const RADIUS = 0.66;
 const THICKNESS = 0.045;
 
 /** Planks with wavy grain, drawn on a canvas so there is no image to download. */
-function woodTexture() {
+export function woodTexture() {
   const size = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;

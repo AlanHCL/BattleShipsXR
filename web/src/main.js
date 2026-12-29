@@ -5,7 +5,8 @@ import { FLEET, cells, fits, randomFill } from './fleet.js';
 import { woodenTable } from './furniture.js';
 import { connect } from './net.js';
 import * as sound from './sound.js';
-import { avatar, board, button, environment, label } from './view.js';
+import { environment } from './sea.js';
+import { avatar, board, button, label } from './view.js';
 
 const $ = (id) => document.getElementById(id);
 // From the player to the middle of the table, and how far it is raised or
@@ -40,7 +41,8 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.2);
 sun.position.set(2, 4, 1);
 scene.add(sun);
 
-const world = environment();
+const surroundings = environment();
+const world = surroundings.group;
 scene.add(world);
 
 // `table` is the frame both players share; `mySide` turns my things to face me.
@@ -669,6 +671,7 @@ renderer.setAnimationLoop((time) => {
   }
   opponent.step(dt);
   furniture.stand(table.position.y);
+  if (world.visible) surroundings.update(time / 1000);
   ocean.step(dt, time);
   radar.step(dt, time);
   if (!showingFlat()) renderer.render(scene, camera); // save the phone's battery
