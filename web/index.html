@@ -24,14 +24,17 @@
   <div id="menu">
     <h1>Battleships XR</h1>
     <div id="lobby">
+      <button id="create-computer">Play the computer</button>
       <button id="create-together">New game: same room</button>
       <button id="create-remote">New game: remote player</button>
       <input id="join-code" maxlength="4" placeholder="CODE" autocomplete="off" aria-label="Game code">
       <button id="join">Join game</button>
     </div>
     <div id="game" hidden>
-      <div>Game code</div>
-      <div id="code"></div>
+      <div id="invite">
+        <div>Game code</div>
+        <div id="code"></div>
+      </div>
       <button id="enter-ar" disabled>Enter passthrough (AR)</button>
       <button id="enter-vr" disabled>Enter floating sea (VR)</button>
       <button id="leave">Leave game</button>

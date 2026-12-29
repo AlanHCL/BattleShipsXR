@@ -11,6 +11,8 @@ pub enum Mode {
     Together,
     #[default]
     Remote,
+    /// One player against the server.
+    Computer,
 }
 
 /// Position and orientation: x, y, z, qx, qy, qz, qw, relative to the table.

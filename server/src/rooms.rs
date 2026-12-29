@@ -10,10 +10,13 @@ use rand::RngExt;
 use tokio::sync::mpsc;
 
 use crate::{
+    ai,
     game::{Game, Phase},
     protocol::{Mode, Pose, ServerMsg, StateView},
 };
 
+/// The seat the server plays in [`Mode::Computer`].
+const BOT: usize = 1;
 const MAX_ROOMS: usize = 500;
 const EMPTY_ROOM_TTL: Duration = Duration::from_secs(10 * 60);
 /// Letters that are hard to confuse when read out loud or in a headset.
@@ -47,7 +50,8 @@ impl Room {
             you_won: game.winner.map(|w| w == seat),
             you_ready: me.ready(),
             opponent_ready: opponent.ready(),
-            opponent_connected: self.seats[other].as_ref().is_some_and(|s| s.tx.is_some()),
+            opponent_connected: self.mode == Mode::Computer
+                || self.seats[other].as_ref().is_some_and(|s| s.tx.is_some()),
             ships: me.ships.clone(),
             shots: me.shots.clone(),
             incoming: opponent.shots.clone(),
@@ -64,6 +68,19 @@ impl Room {
             // A full queue means a stalled client; it gets fresh state on resume.
             let _ = tx.try_send(msg);
         }
+    }
+
+    /// Lets the computer lay out its fleet whenever a round is being set up.
+    fn ready_bot(&mut self) {
+        let waiting = self.game.phase == Phase::Placing && !self.game.players[BOT].ready();
+        if self.mode == Mode::Computer && waiting {
+            let placed = self.game.place(BOT, ai::random_fleet());
+            debug_assert!(placed.is_ok());
+        }
+    }
+
+    fn bot_to_move(&self) -> bool {
+        self.mode == Mode::Computer && self.game.phase == Phase::Playing && self.game.turn == BOT
     }
 
     fn broadcast_state(&self) {
@@ -102,6 +119,7 @@ impl Rooms {
             seats: [None, None],
             empty_since: None,
         });
+        room.ready_bot();
         Ok(sit(room, code, 0, random_token(), tx))
     }
 
@@ -113,6 +131,7 @@ impl Rooms {
             .seats
             .iter()
             .position(Option::is_none)
+            .filter(|_| room.mode != Mode::Computer)
             .ok_or("that game is full")?;
         Ok(sit(room, code, seat, random_token(), tx))
     }
@@ -129,16 +148,31 @@ impl Rooms {
     }
 
     /// Runs a game action for a member, then tells both players the result.
+    /// Returns whether the computer now needs to take its turn.
     pub fn act(
         &self,
         member: &Membership,
         action: impl FnOnce(&mut Game, usize) -> Result<(), &'static str>,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, &'static str> {
         let mut rooms = self.0.lock().unwrap();
         let room = current_room(&mut rooms, member).ok_or("you are not in a game")?;
         action(&mut room.game, member.seat)?;
+        room.ready_bot();
         room.broadcast_state();
-        Ok(())
+        Ok(room.bot_to_move())
+    }
+
+    pub fn bot_turn(&self, code: &str) {
+        let mut rooms = self.0.lock().unwrap();
+        let Some(room) = rooms.get_mut(code).filter(|r| r.bot_to_move()) else {
+            return;
+        };
+        let sunk = room.game.sunk_ships(1 - BOT);
+        if let Some((x, y)) = ai::choose_shot(&room.game.players[BOT], &sunk) {
+            if room.game.fire(BOT, x, y).is_ok() {
+                room.broadcast_state();
+            }
+        }
     }
 
     pub fn relay_pose(&self, member: &Membership, pose: Pose) {

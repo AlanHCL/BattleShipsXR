@@ -93,3 +93,27 @@ async fn play_hide_ships_and_resume() {
     let state = recv(&mut a, "state").await;
     assert_eq!(state["shots"].as_array().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn play_against_the_computer() {
+    let url = server().await;
+    let (mut a, _) = connect_async(&url).await.unwrap();
+    send(&mut a, json!({"type": "create", "mode": "computer"})).await;
+    let code = recv(&mut a, "joined").await["code"].clone();
+    let state = recv(&mut a, "state").await;
+    assert_eq!(state["opponent_ready"], true);
+    assert_eq!(state["opponent_connected"], true);
+
+    let (mut b, _) = connect_async(&url).await.unwrap();
+    send(&mut b, json!({"type": "join", "code": code})).await;
+    assert_eq!(recv(&mut b, "error").await["message"], "that game is full");
+
+    send(&mut a, json!({"type": "place", "ships": fleet()})).await;
+    assert_eq!(recv(&mut a, "state").await["your_turn"], true);
+    send(&mut a, json!({"type": "fire", "x": 0, "y": 0})).await;
+    assert_eq!(recv(&mut a, "state").await["your_turn"], false);
+    let state = recv(&mut a, "state").await;
+    assert_eq!(state["your_turn"], true);
+    assert_eq!(state["incoming"].as_array().unwrap().len(), 1);
+    assert_eq!(state["enemy_ships"], json!([]));
+}

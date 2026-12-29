@@ -121,7 +121,8 @@ function statusText() {
     if (view.you_ready) return 'Waiting for their ships';
     return draft.length < FLEET.length ? `Place your ship of length ${FLEET[draft.length]}` : 'Press Ready';
   }
-  return view.your_turn ? 'Your turn: pick a target' : "Opponent's turn";
+  if (view.your_turn) return 'Your turn: pick a target';
+  return view.mode === 'computer' ? "Computer's turn" : "Opponent's turn";
 }
 
 function refreshStatus() {
@@ -177,6 +178,8 @@ const net = connect({
     } else if (msg.type === 'state') {
       if (msg.phase === 'placing' && view?.phase === 'over') draft = [];
       view = msg;
+      // There is nobody to share a code with when playing the computer.
+      $('invite').hidden = view.mode === 'computer';
       if (view.mode === 'together' || !view.opponent_connected) opponent.group.visible = false;
       redraw();
     } else if (msg.type === 'peer_pose') {
@@ -201,6 +204,7 @@ function showLobby() {
   redraw();
 }
 
+$('create-computer').onclick = () => net.request({ type: 'create', mode: 'computer' });
 $('create-together').onclick = () => net.request({ type: 'create', mode: 'together' });
 $('create-remote').onclick = () => net.request({ type: 'create', mode: 'remote' });
 $('join').onclick = () => net.request({ type: 'join', code: $('join-code').value });

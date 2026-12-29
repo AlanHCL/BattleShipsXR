@@ -1,6 +1,7 @@
 # BattleShipsXR
 
-Two-player Battleships in WebXR, across a real table or across the internet.
+Battleships in WebXR: across a real table, across the internet, or against the
+computer.
 
 - `server/`: Rust (Axum). Enforces the rules, keeps enemy ships secret, relays
   head and hand positions, and serves the web page.
@@ -36,6 +37,7 @@ minute to wake. Games live in memory, so a sleep or restart ends them.
 
 1. Both players open the address in their headset browser.
 2. One creates a game (**same room** or **remote player**); the other types the code.
+   On your own, press **Play the computer** instead.
 3. Press **Enter passthrough** or **Enter floating sea**.
 
 | Action | Controller | Hands | Mouse |

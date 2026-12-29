@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod game;
 pub mod protocol;
 pub mod rooms;
@@ -22,6 +23,8 @@ use rooms::{Membership, Outbox, Rooms};
 
 /// Clients ping every 20 s, so a minute of silence means the link is dead.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+/// A pause before the computer fires, so the player can follow the game.
+const BOT_DELAY: Duration = Duration::from_millis(900);
 
 /// The whole web service: `/ws` for the game, everything else from `static_dir`.
 pub fn app(static_dir: impl AsRef<Path>) -> Router {
@@ -90,7 +93,7 @@ async fn serve_socket(socket: WebSocket, rooms: Arc<Rooms>) {
 
 fn handle(
     msg: ClientMsg,
-    rooms: &Rooms,
+    rooms: &Arc<Rooms>,
     tx: &Outbox,
     member: &mut Option<Membership>,
 ) -> Result<(), &'static str> {
@@ -104,18 +107,26 @@ fn handle(
         }
         other => {
             let member = member.as_ref().ok_or("join a game first")?;
-            return match other {
-                ClientMsg::Place { ships } => rooms.act(member, |g, seat| g.place(seat, ships)),
+            let bot_to_move = match other {
+                ClientMsg::Place { ships } => rooms.act(member, |g, seat| g.place(seat, ships))?,
                 ClientMsg::Fire { x, y } => {
-                    rooms.act(member, |g, seat| g.fire(seat, x, y).map(drop))
+                    rooms.act(member, |g, seat| g.fire(seat, x, y).map(drop))?
                 }
-                ClientMsg::Rematch => rooms.act(member, |g, _| g.rematch()),
+                ClientMsg::Rematch => rooms.act(member, |g, _| g.rematch())?,
                 ClientMsg::Pose { pose } => {
                     rooms.relay_pose(member, pose);
-                    Ok(())
+                    false
                 }
                 _ => unreachable!("handled above"),
             };
+            if bot_to_move {
+                let (rooms, code) = (rooms.clone(), member.code.clone());
+                tokio::spawn(async move {
+                    tokio::time::sleep(BOT_DELAY).await;
+                    rooms.bot_turn(&code);
+                });
+            }
+            return Ok(());
         }
     };
     if let Some(previous) = member.replace(joined) {
