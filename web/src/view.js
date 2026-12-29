@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { SIZE, cells } from './fleet.js';
 import { kindOf, shipModel } from './ships.js';
-import { canvasTexture, carve, grain } from './wood.js';
+import { canvasTexture, carve, carvedMaterial, depthMap, grain } from './wood.js';
 
 const flat = (color, extra) => new THREE.MeshStandardMaterial({ color, flatShading: true, ...extra });
 
@@ -13,10 +13,8 @@ const flat = (color, extra) => new THREE.MeshStandardMaterial({ color, flatShadi
 export function label(width, height, { brass = false } = {}) {
   const { g, texture } = canvasTexture(1024, Math.round((1024 * height) / width));
   const { canvas } = g;
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(width, height),
-    new THREE.MeshBasicMaterial({ map: texture, transparent: true }),
-  );
+  const { d, texture: depth } = depthMap(canvas.width, canvas.height);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), carvedMaterial(texture, depth, { transparent: true }));
   const radius = canvas.height * 0.2;
   let last;
   mesh.set = (text) => {
@@ -37,31 +35,66 @@ export function label(width, height, { brass = false } = {}) {
     g.fillRect(0, h * 0.91, w, h * 0.09);
     g.restore();
     const inset = h * 0.1;
+    d.fillStyle = '#fff';
+    d.fillRect(0, 0, w, h);
+    d.filter = `blur(${h * 0.012}px)`;
+    d.strokeStyle = '#000';
+    d.lineWidth = Math.max(8, h * 0.06);
+    d.beginPath();
+    d.roundRect(inset, inset, w - inset * 2, h - inset * 2, radius * 0.6);
+    d.stroke();
+    d.filter = 'none';
     g.lineWidth = Math.max(5, h * 0.035);
     g.strokeStyle = brass ? '#6b4308' : '#d9a74a';
     g.beginPath();
     g.roundRect(inset, inset, w - inset * 2, h - inset * 2, radius * 0.6);
     g.stroke();
     const lines = text.split('\n');
-    const size = Math.min((h * 0.74) / lines.length, 130);
+    const size = Math.min((h * 0.62) / lines.length, 150);
     lines.forEach((line, i) => {
       const y = h / 2 + (i - (lines.length - 1) / 2) * size * 1.1;
       // Cream inlay on wood, dark engraving on brass.
-      carve(g, line, w / 2, y, size, w - inset * 4, brass ? '#2a1704' : '#fff0d0');
+      carve(g, line, w / 2, y, size, w - inset * 3.2, brass ? '#2a1704' : '#fff0d0', d);
     });
-    texture.needsUpdate = true;
+    texture.needsUpdate = depth.needsUpdate = true;
   };
   return mesh;
 }
 
-/** A solid wooden block to lay on the table. */
+export const BUTTON_WIDTH = 0.185;
+export const BUTTON_HEIGHT = 0.076;
+
+/** A chunky block with bevelled edges, its back at z = -0.022. */
+function carvedBlock(width, height) {
+  const bevel = 0.005;
+  const x = width / 2 - bevel;
+  const y = height / 2 - bevel;
+  const r = 0.012;
+  const shape = new THREE.Shape()
+    .moveTo(-x + r, -y)
+    .lineTo(x - r, -y)
+    .quadraticCurveTo(x, -y, x, -y + r)
+    .lineTo(x, y - r)
+    .quadraticCurveTo(x, y, x - r, y)
+    .lineTo(-x + r, y)
+    .quadraticCurveTo(-x, y, -x, y - r)
+    .lineTo(-x, -y + r)
+    .quadraticCurveTo(-x, -y, -x + r, -y);
+  const block = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3 }),
+    flat(0x6b3d1a, { flatShading: false, roughness: 0.5 }),
+  );
+  block.position.z = -0.012 - bevel - 0.0005; // just behind the carved face
+  return block;
+}
+
+/** A carved wooden button, with a `stand` to raise it off the table. */
 export function button(text, onClick, style) {
-  const mesh = label(0.2, 0.06, style);
+  const mesh = label(BUTTON_WIDTH - 0.008, BUTTON_HEIGHT - 0.008, style);
   mesh.set(text);
   mesh.userData.onClick = onClick;
-  const block = new THREE.Mesh(new THREE.BoxGeometry(0.195, 0.055, 0.012), flat(0x3d200c, { flatShading: false }));
-  block.position.z = -0.007;
-  mesh.add(block);
+  mesh.add(carvedBlock(BUTTON_WIDTH, BUTTON_HEIGHT));
+  mesh.userData.stand = new THREE.Mesh(new THREE.BoxGeometry(BUTTON_WIDTH * 0.92, 1, 0.03), flat(0x3d200c, { flatShading: false }));
   return mesh;
 }
 

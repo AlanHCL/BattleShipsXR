@@ -6,7 +6,7 @@ import { RADIUS, woodenTable } from './furniture.js';
 import { connect } from './net.js';
 import * as sound from './sound.js';
 import { environment } from './sea.js';
-import { avatar, board, button, highlight, label } from './view.js';
+import { BUTTON_HEIGHT, avatar, board, button, highlight, label } from './view.js';
 import { edgeCarving } from './wood.js';
 
 const $ = (id) => document.getElementById(id);
@@ -86,11 +86,14 @@ const buttons = {
   }),
   exit: button('Leave XR', () => renderer.xr.getSession()?.end()),
 };
-// The buttons are blocks lying on the tabletop, tipped a little to face you.
+// The buttons stand on the tabletop, tipped up like a lectern and turned
+// towards your seat, so they can be read without leaning over.
 const TABLETOP = ocean.group.position.y - 0.005;
+const TILT = 0.56; // back from upright, in radians
 Object.values(buttons).forEach((b) => {
-  b.rotation.x = -Math.PI / 2 + 0.22;
-  mySide.add(b);
+  b.rotation.order = 'YXZ';
+  b.rotation.x = -TILT;
+  mySide.add(b, b.userData.stand);
 });
 
 // The move bar and the menu are carved into the edge of the table itself.
@@ -222,11 +225,28 @@ function redraw() {
   handle.visible = menuButton.visible = inXr;
 
   Object.values(buttons).forEach((b) => (b.visible = false));
-  // Two rows of blocks down the sides of your board, nearest item first.
-  const lay = (list, x) => list.forEach((b, i) => b.position.set(x, TABLETOP + 0.022, 0.08 + (i - (list.length - 4) / 2) * 0.068));
-  lay(game, 0.38);
-  lay(settings, -0.38);
+  // Each row further back stands a step higher, so none hides another.
+  const lay = (list, columns) => {
+    const rows = Math.ceil(list.length / columns.length);
+    list.forEach((b, i) => {
+      const column = columns[Math.floor(i / rows)];
+      const back = rows - 1 - (i % rows); // the first item is furthest away
+      const z = 0.24 - back * 0.092;
+      const raise = 0.004 + back * 0.029;
+      const half = (BUTTON_HEIGHT / 2) * Math.cos(TILT);
+      b.position.set(column, TABLETOP + raise + half + 0.01, z);
+      b.rotation.y = -Math.sign(column) * 0.3;
+      const { stand } = b.userData;
+      const tall = raise + 0.012;
+      stand.scale.y = tall;
+      stand.position.set(column, TABLETOP + tall / 2, z - 0.022);
+      stand.rotation.y = b.rotation.y;
+    });
+  };
+  lay(game, [0.385]);
+  lay(settings, settings.length > 1 ? [-0.56, -0.37] : [-0.38]);
   [...game, ...settings].forEach((b) => (b.visible = true));
+  Object.values(buttons).forEach((b) => (b.userData.stand.visible = b.visible));
   updateFlat();
   refreshStatus();
 }
