@@ -1,6 +1,7 @@
 // Three.js objects: the floating sea, the two boards, buttons and the opponent.
 import * as THREE from 'three';
 import { SIZE, cells } from './fleet.js';
+import { kindOf, shipModel } from './ships.js';
 
 const flat = (color, extra) => new THREE.MeshStandardMaterial({ color, flatShading: true, ...extra });
 
@@ -73,6 +74,26 @@ export function board(cell, color, opacity) {
   const centre = (x, y) =>
     new THREE.Vector3((x - (SIZE - 1) / 2) * cell, ((SIZE - 1) / 2 - y) * cell, 0);
 
+  // Short-lived bursts live apart from `pieces`, which is rebuilt on every change.
+  const effects = new THREE.Group();
+  group.add(effects);
+  let flames = [];
+  let bursts = [];
+
+  const dispose = (object) =>
+    object.traverse((o) => {
+      o.geometry?.dispose();
+      o.material?.dispose();
+    });
+  const add = (parent, geometry, material, x, y, z) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  };
+  const glow = (color, opacity = 1) =>
+    new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1 });
+
   return {
     group,
     surface,
@@ -85,35 +106,35 @@ export function board(cell, color, opacity) {
     clear() {
       for (const piece of [...pieces.children]) {
         pieces.remove(piece);
-        piece.traverse((o) => {
-          o.geometry?.dispose();
-          o.material?.dispose();
-        });
+        dispose(piece);
       }
+      flames = [];
     },
-    ship(ship, tint = 0x8a97a3, opacity = 1) {
+    ship(ship, { nth = 0, tint, opacity } = {}) {
       const all = cells(ship);
-      const middle = centre(...all[0]).add(centre(...all.at(-1))).multiplyScalar(0.5);
-      const long = ship.len * cell - cell * 0.2;
-      const short = cell * 0.55;
-      const material = flat(tint, { transparent: opacity < 1, opacity });
-      const hull = new THREE.Mesh(new THREE.CapsuleGeometry(short / 2, long - short, 3, 8), material);
-      if (ship.horizontal) hull.rotation.z = Math.PI / 2;
-      hull.scale.z = 0.6;
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(cell * 0.4, cell * 0.4, cell * 0.5), material);
-      tower.position.z = cell * 0.25;
-      const model = new THREE.Group();
-      model.add(hull, tower);
-      model.position.copy(middle).setZ(cell * 0.18);
+      const model = shipModel(kindOf(ship.len, nth), ship.len, cell, { tint, opacity });
+      model.position.copy(centre(...all[0]).add(centre(...all.at(-1))).multiplyScalar(0.5)).setZ(0.002);
+      // Bow to the right, or towards row 0 for an upright ship.
+      if (!ship.horizontal) model.rotation.z = Math.PI / 2;
       pieces.add(model);
     },
+    /** A hit burns; a miss leaves a white buoy in a ring of foam. */
     peg({ x, y, hit }) {
-      const peg = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(cell * (hit ? 0.3 : 0.18), 1),
-        flat(hit ? 0xff5a36 : 0xffffff, { emissive: hit ? 0x7a1500 : 0x222222 }),
-      );
-      peg.position.copy(centre(x, y)).setZ(cell * (hit ? 0.6 : 0.2));
-      pieces.add(peg);
+      const at = centre(x, y);
+      if (!hit) {
+        add(pieces, new THREE.TorusGeometry(cell * 0.3, cell * 0.035, 6, 20), glow(0xdff6ff, 0.8), at.x, at.y, 0.004);
+        add(pieces, new THREE.SphereGeometry(cell * 0.14, 10, 8), flat(0xffffff, { emissive: 0x333333 }), at.x, at.y, cell * 0.14);
+        return;
+      }
+      const flame = (color, radius, height) => {
+        const geometry = new THREE.ConeGeometry(cell * radius, cell * height, 7).translate(0, (cell * height) / 2, 0);
+        const mesh = add(pieces, geometry, glow(color, 0.9), at.x, at.y, cell * 0.4);
+        mesh.rotation.x = Math.PI / 2;
+        flames.push({ mesh, phase: x * 7 + y * 3 + radius * 20 });
+      };
+      flame(0xff4a1c, 0.3, 0.75);
+      flame(0xffc21c, 0.17, 0.5);
+      add(pieces, new THREE.IcosahedronGeometry(cell * 0.2, 0), glow(0x222222, 0.6), at.x + cell * 0.1, at.y, cell * 1.3);
     },
     marker(x, y, tint) {
       const square = new THREE.Mesh(
@@ -122,6 +143,45 @@ export function board(cell, color, opacity) {
       );
       square.position.copy(centre(x, y)).setZ(0.002);
       pieces.add(square);
+    },
+    /** Debris or spray thrown up where a shell has just landed. */
+    burst({ x, y, hit }, delay = 0) {
+      const at = centre(x, y);
+      const colors = hit ? [0xff5a1c, 0xffc21c, 0x333333] : [0xffffff, 0x9fdcff, 0xdff6ff];
+      const parts = new THREE.Group();
+      for (let i = 0; i < 28; i++) {
+        const bit = add(parts, new THREE.IcosahedronGeometry(cell * (0.06 + Math.random() * 0.1), 0), glow(colors[i % 3], 0.99), at.x, at.y, 0);
+        const angle = Math.random() * Math.PI * 2;
+        const out = cell * (hit ? 3 : 1.5) * Math.random();
+        bit.userData.velocity = new THREE.Vector3(Math.cos(angle) * out, Math.sin(angle) * out, cell * (3 + Math.random() * 6));
+      }
+      parts.visible = false;
+      effects.add(parts);
+      bursts.push({ parts, age: -delay, origin: at });
+    },
+    step(dt, time) {
+      for (const { mesh, phase } of flames) {
+        const flicker = 0.85 + 0.15 * Math.sin(time * 0.02 + phase) + 0.1 * Math.sin(time * 0.047 + phase);
+        mesh.scale.set(1, flicker, 1);
+      }
+      bursts = bursts.filter((b) => {
+        b.age += dt;
+        if (b.age < 0) return true;
+        b.parts.visible = true;
+        for (const bit of b.parts.children) {
+          const v = bit.userData.velocity;
+          bit.position.set(
+            b.origin.x + v.x * b.age,
+            b.origin.y + v.y * b.age,
+            Math.max(0, v.z * b.age - 9 * cell * b.age * b.age),
+          );
+          bit.material.opacity = Math.max(0, 1 - b.age);
+        }
+        if (b.age < 1) return true;
+        effects.remove(b.parts);
+        dispose(b.parts);
+        return false;
+      });
     },
   };
 }

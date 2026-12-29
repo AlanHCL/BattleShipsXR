@@ -1,10 +1,15 @@
 import * as THREE from 'three';
-import { FLEET, fits, randomFill } from './fleet.js';
+import { FLEET, cells, fits, randomFill } from './fleet.js';
 import { connect } from './net.js';
+import * as sound from './sound.js';
 import { avatar, board, button, environment, label } from './view.js';
 
 const $ = (id) => document.getElementById(id);
-const DISTANCE = 0.65; // from the player to the middle of the table
+// From the player to the middle of the table, and how far it is raised or
+// lowered. The player's own adjustments are remembered on their device.
+const DEFAULT_PLACE = { distance: 0.95, height: 0 };
+const place = { ...DEFAULT_PLACE, ...JSON.parse(localStorage.getItem('battleships-table') ?? '{}') };
+const DESK_DISTANCE = 0.65;
 
 // ---------- scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -19,7 +24,12 @@ const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.05, 1
 /** The seated view used outside a headset. */
 function deskView() {
   camera.position.set(0, 1.75, 0.65);
-  camera.lookAt(0, 1.1, -DISTANCE);
+  camera.lookAt(0, 1.1, -DESK_DISTANCE);
+  // A headset overwrites the lens settings, so put them back.
+  camera.fov = 65;
+  camera.zoom = 1;
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
 }
 deskView();
 scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x35483a, 2.2));
@@ -55,12 +65,31 @@ const buttons = {
   ready: button('Ready', () => net.send({ type: 'place', ships: draft })),
   rematch: button('Play again', () => net.send({ type: 'rematch' })),
   align: button('Align room', () => startAlign()),
+  farther: button('Move farther', () => nudge(0.15, 0)),
+  closer: button('Move closer', () => nudge(-0.15, 0)),
+  higher: button('Raise', () => nudge(0, 0.08)),
+  lower: button('Lower', () => nudge(0, -0.08)),
   recentre: button('Recentre', () => recentre()),
+  scenery: button('Show sea', () => setScenery(!world.visible)),
+  sound: button('Mute sound', () => {
+    sound.toggleMute();
+    redraw();
+  }),
+  exit: button('Leave XR', () => renderer.xr.getSession()?.end()),
 };
-Object.values(buttons).forEach((b) => {
-  b.rotation.y = -0.5;
+const GAME_BUTTONS = ['rotate', 'random', 'clear', 'ready', 'rematch', 'align'];
+Object.entries(buttons).forEach(([name, b]) => {
+  b.rotation.y = GAME_BUTTONS.includes(name) ? -0.5 : 0.5;
   mySide.add(b);
 });
+
+// Hold the trigger (or pinch) on this bar to drag the whole table around.
+const handle = label(0.34, 0.05, '#a86a12');
+handle.set('≡  hold to move  ≡');
+handle.position.set(0, 0.82, 0.6);
+handle.rotation.x = -0.7;
+handle.userData.onClick = () => {};
+mySide.add(handle);
 
 // ---------- game state ----------
 let seat = 0;
@@ -77,7 +106,7 @@ let aligning = null; // points touched so far, while calibrating
 function seatTable() {
   mySide.rotation.y = seat * Math.PI;
   table.rotation.y = -seat * Math.PI;
-  table.position.set(0, 0, -DISTANCE);
+  table.position.set(0, 0, -DESK_DISTANCE);
 }
 
 function flash(text) {
@@ -129,33 +158,78 @@ function refreshStatus() {
   status.set(statusText());
 }
 
+/** Draws ships, telling the two ships of length 3 apart. */
+function drawShips(target, ships, options) {
+  const seen = {};
+  for (const ship of ships) {
+    const nth = (seen[ship.len] = (seen[ship.len] ?? -1) + 1);
+    target.ship(ship, { nth, ...options });
+  }
+}
+
 function redraw() {
   ocean.clear();
   radar.clear();
   if (view) {
-    const ships = view.you_ready ? view.ships : draft;
-    ships.forEach((s) => ocean.ship(s));
+    drawShips(ocean, view.you_ready ? view.ships : draft);
     view.incoming.forEach((s) => ocean.peg(s));
-    view.enemy_ships.forEach((s) => radar.ship(s, 0xb0563f));
+    drawShips(radar, view.enemy_ships, { tint: 0xb0563f });
     view.shots.forEach((s) => radar.peg(s));
   }
   const preview = ghost();
-  if (preview) ocean.ship(preview, fits(draft, preview) ? 0x57e08a : 0xff5050, 0.6);
+  if (preview) {
+    const nth = draft.filter((s) => s.len === preview.len).length;
+    ocean.ship(preview, { nth, tint: fits(draft, preview) ? 0x57e08a : 0xff5050, opacity: 0.6 });
+  }
   if (view?.your_turn && hover?.board === radar) radar.marker(hover.x, hover.y, 0xffe066);
 
-  const shown = [];
+  const game = [];
   if (placing()) {
-    shown.push(buttons.rotate, buttons.random, buttons.clear);
-    if (draft.length === FLEET.length) shown.push(buttons.ready);
+    game.push(buttons.rotate, buttons.random, buttons.clear);
+    if (draft.length === FLEET.length) game.push(buttons.ready);
   }
-  if (view?.phase === 'over') shown.push(buttons.rematch);
-  if (renderer.xr.isPresenting) {
-    shown.push(buttons.recentre);
-    if (arSession && view?.mode === 'together') shown.push(buttons.align);
+  if (view?.phase === 'over') game.push(buttons.rematch);
+
+  const inXr = renderer.xr.isPresenting;
+  const settings = [];
+  if (inXr) {
+    if (arSession && !world.visible && view?.mode === 'together') game.push(buttons.align);
+    settings.push(buttons.farther, buttons.closer, buttons.higher, buttons.lower, buttons.recentre);
+    if (arSession) settings.push(buttons.scenery);
+    settings.push(buttons.sound, buttons.exit);
+  } else {
+    settings.push(buttons.sound);
   }
-  Object.values(buttons).forEach((b) => (b.visible = shown.includes(b)));
-  shown.forEach((b, i) => b.position.set(0.39, 1.2 - i * 0.065, 0.22));
+  buttons.scenery.set(world.visible ? 'Passthrough' : 'Show sea');
+  buttons.sound.set(sound.isMuted() ? 'Unmute' : 'Mute sound');
+  handle.visible = inXr;
+
+  Object.values(buttons).forEach((b) => (b.visible = false));
+  game.forEach((b, i) => b.position.set(0.39, 1.2 - i * 0.065, 0.22));
+  settings.forEach((b, i) => b.position.set(-0.39, (inXr ? 1.3 : 0.95) - i * 0.065, 0.22));
+  [...game, ...settings].forEach((b) => (b.visible = true));
   refreshStatus();
+}
+
+/** Sounds and splashes for whatever changed since the last update. */
+function announce(before, now) {
+  if (!before) return;
+  const shot = (list, old, target) => {
+    if (list.length !== old.length + 1) return null;
+    const last = list.at(-1);
+    sound.play('fire');
+    sound.play(last.hit ? 'hit' : 'miss', 0.35);
+    target.burst(last, 0.35);
+    return last;
+  };
+  const mine = shot(now.shots, before.shots, radar);
+  const theirs = shot(now.incoming, before.incoming, ocean);
+  const wrecked = (v) =>
+    v.ships.filter((s) => cells(s).every(([x, y]) => v.incoming.some((i) => i.x === x && i.y === y))).length;
+  const sank = (mine && now.enemy_ships.length > before.enemy_ships.length) || (theirs && wrecked(now) > wrecked(before));
+  if (sank) sound.play('sunk', 0.6);
+  if (now.phase === 'over' && before.phase !== 'over') sound.play(now.you_won ? 'win' : 'lose', 1.6);
+  else if (now.your_turn && !before.your_turn) sound.play('turn', theirs ? 1.1 : 0);
 }
 
 // ---------- network ----------
@@ -177,6 +251,7 @@ const net = connect({
       $('game').hidden = false;
     } else if (msg.type === 'state') {
       if (msg.phase === 'placing' && view?.phase === 'over') draft = [];
+      announce(view, msg);
       view = msg;
       // There is nobody to share a code with when playing the computer.
       $('invite').hidden = view.mode === 'computer';
@@ -218,7 +293,7 @@ const raycaster = new THREE.Raycaster();
 
 /** What the ray is on: a visible button or a board square. */
 function pick() {
-  const targets = [...Object.values(buttons).filter((b) => b.visible), ocean.surface, radar.surface];
+  const targets = [...Object.values(buttons), handle].filter((b) => b.visible).concat(ocean.surface, radar.surface);
   const hit = raycaster.intersectObjects(targets, false)[0];
   if (!hit) return null;
   if (hit.object.userData.onClick) return { button: hit.object, distance: hit.distance };
@@ -234,11 +309,16 @@ function setHover(next) {
 }
 
 function click(target) {
-  if (target?.button) target.button.userData.onClick();
-  else if (target?.board === ocean && placing()) {
+  if (target?.button) {
+    if (target.button !== handle) sound.play('click');
+    target.button.userData.onClick();
+  } else if (target?.board === ocean && placing()) {
     hover = target;
     const ship = ghost();
-    if (ship && fits(draft, ship)) setDraft([...draft, ship]);
+    if (ship && fits(draft, ship)) {
+      sound.play('place');
+      setDraft([...draft, ship]);
+    }
     else redraw();
   } else if (target?.board === radar && view?.your_turn) {
     net.send({ type: 'fire', x: target.x, y: target.y });
@@ -252,6 +332,8 @@ function aim(event) {
 }
 renderer.domElement.addEventListener('pointermove', (e) => setHover(aim(e)));
 renderer.domElement.addEventListener('pointerdown', (e) => e.button === 0 && click(aim(e)));
+// Audio may only start from a user gesture.
+addEventListener('pointerdown', () => sound.unlock(), { capture: true });
 addEventListener('keydown', (e) => e.key.toLowerCase() === 'r' && e.target.tagName !== 'INPUT' && rotate());
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -269,8 +351,21 @@ const controllers = [0, 1].map((i) => {
   ray.add(line);
   const controller = { ray, line, grip: renderer.xr.getControllerGrip(i), hand: renderer.xr.getHand(i), source: null };
   ray.addEventListener('connected', (e) => (controller.source = e.data));
-  ray.addEventListener('disconnected', () => (controller.source = null));
-  ray.addEventListener('select', () => (aligning ? touch(controller) : click(aimController(controller))));
+  ray.addEventListener('disconnected', () => {
+    controller.source = null;
+    if (drag?.controller === controller) endDrag();
+  });
+  ray.addEventListener('selectstart', () => {
+    sound.unlock();
+    const target = !aligning && aimController(controller);
+    if (target?.button === handle) startDrag(controller, target.distance);
+  });
+  ray.addEventListener('selectend', () => drag?.controller === controller && endDrag());
+  ray.addEventListener('select', () => {
+    if (drag?.controller === controller) return; // releasing the handle
+    if (aligning) touch(controller);
+    else click(aimController(controller));
+  });
   ray.addEventListener('squeezestart', () => rotate());
   scene.add(ray, controller.grip, controller.hand);
   return controller;
@@ -308,44 +403,141 @@ function touch(controller) {
   refreshStatus();
 }
 
+// ---------- moving the table ----------
+let drag = null;
+
+const headPosition = () => camera.getWorldPosition(new THREE.Vector3());
+
+function savePlace() {
+  localStorage.setItem('battleships-table', JSON.stringify(place));
+}
+
+/** Records where the table now is, so it returns there next time. */
+function rememberPlace() {
+  const head = headPosition();
+  place.distance = Math.hypot(table.position.x - head.x, table.position.z - head.z);
+  place.height = table.position.y;
+  savePlace();
+}
+
+/** Pushes the table away from (or pulls it towards) the player, and up or down. */
+function nudge(farther, up) {
+  const head = headPosition();
+  const away = new THREE.Vector3(table.position.x - head.x, 0, table.position.z - head.z);
+  const distance = away.length();
+  const next = THREE.MathUtils.clamp(distance + farther, 0.4, 2.5);
+  away.setLength(next - distance);
+  table.position.add(away);
+  table.position.y = THREE.MathUtils.clamp(table.position.y + up, -0.7, 0.8);
+  rememberPlace();
+}
+
 /** Puts the table in front of wherever the player is now standing. */
 function recentre() {
-  const head = camera.getWorldPosition(new THREE.Vector3());
+  const head = headPosition();
   const forward = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
-  table.position.set(head.x, 0, head.z).addScaledVector(forward, DISTANCE);
+  table.position.set(head.x, place.height, head.z).addScaledVector(forward, place.distance);
   table.rotation.y = Math.atan2(-forward.x, -forward.z) - seat * Math.PI;
 }
 
-// ---------- entering XR ----------
-let arSession = false;
+function rayOf({ ray }) {
+  const origin = new THREE.Vector3().setFromMatrixPosition(ray.matrixWorld);
+  const direction = new THREE.Vector3(0, 0, -1).transformDirection(ray.matrixWorld);
+  return { origin, direction, yaw: Math.atan2(-direction.x, -direction.z) };
+}
 
-async function enter(mode) {
+function startDrag(controller, distance) {
+  const { origin, direction, yaw } = rayOf(controller);
+  const grabbed = origin.addScaledVector(direction, distance);
+  drag = { controller, distance, yaw, offset: table.position.clone().sub(grabbed), turn: table.rotation.y };
+}
+
+/** The table follows the pointing ray, and turns as the player's aim swings. */
+function moveDrag() {
+  const { origin, direction, yaw } = rayOf(drag.controller);
+  const turned = yaw - drag.yaw;
+  table.position
+    .copy(drag.offset)
+    .applyAxisAngle(THREE.Object3D.DEFAULT_UP, turned)
+    .add(origin.addScaledVector(direction, drag.distance));
+  table.rotation.y = drag.turn + turned;
+}
+
+function endDrag() {
+  drag = null;
+  rememberPlace();
+}
+
+/** Thumbsticks: forward and back change the distance, left and right turn it. */
+let stickMoved = false;
+function thumbsticks(dt) {
+  let farther = 0;
+  let turn = 0;
+  for (const { source } of controllers) {
+    const [, , x = 0, y = 0] = source?.gamepad?.axes ?? [];
+    if (Math.abs(y) > 0.3) farther -= y;
+    if (Math.abs(x) > 0.5) turn -= x;
+  }
+  if (turn) table.rotation.y += turn * dt;
+  if (farther) nudge(farther * dt * 0.8, 0);
+  else if (stickMoved) rememberPlace();
+  stickMoved = !!farther;
+}
+
+// ---------- entering XR ----------
+let arSession = false; // a passthrough-capable session, whatever it is showing
+let canPassthrough = false;
+
+function setScenery(visible) {
+  world.visible = visible;
+  sound.setSea(visible);
+  aligning = null;
+  redraw();
+}
+
+/**
+ * Where the headset can do passthrough, the sea view uses that kind of session
+ * too, so the player can switch between the two without leaving XR.
+ */
+async function enter(sea) {
+  sound.unlock();
+  const mode = canPassthrough ? 'immersive-ar' : 'immersive-vr';
   try {
     const session = await navigator.xr.requestSession(mode, {
       requiredFeatures: ['local-floor'],
       optionalFeatures: ['hand-tracking'],
     });
     arSession = mode === 'immersive-ar';
-    world.visible = !arSession;
-    session.addEventListener('end', () => {
-      arSession = false;
-      aligning = null;
-      world.visible = true;
-      deskView();
-      seatTable();
-      redraw();
-    });
     await renderer.xr.setSession(session);
-    redraw();
+    setScenery(sea || !arSession);
   } catch (error) {
     flash(`Could not start XR: ${error.message}`);
   }
 }
 
-for (const [id, mode] of [['enter-ar', 'immersive-ar'], ['enter-vr', 'immersive-vr']]) {
-  $(id).onclick = () => enter(mode);
-  navigator.xr?.isSessionSupported(mode).then((ok) => ($(id).disabled = !ok));
-}
+renderer.xr.addEventListener('sessionend', () => {
+  arSession = false;
+  drag = null;
+  aligning = null;
+  world.visible = true;
+  sound.setSea(false);
+  // Three restores the canvas after this event, so tidy up on the next tick.
+  setTimeout(() => {
+    deskView();
+    renderer.setSize(innerWidth, innerHeight);
+    seatTable();
+    redraw();
+  });
+});
+
+$('enter-ar').onclick = () => enter(false);
+$('enter-vr').onclick = () => enter(true);
+navigator.xr?.isSessionSupported('immersive-ar').then((ok) => {
+  canPassthrough = ok;
+  $('enter-ar').disabled = !ok;
+  if (ok) $('enter-vr').disabled = false;
+});
+navigator.xr?.isSessionSupported('immersive-vr').then((ok) => ok && ($('enter-vr').disabled = false));
 
 // ---------- frame loop ----------
 const inverse = new THREE.Matrix4();
@@ -378,6 +570,7 @@ let needsRecentre = false;
 renderer.xr.addEventListener('sessionstart', () => (needsRecentre = true));
 renderer.setAnimationLoop((time) => {
   clock.update(time);
+  const dt = Math.min(clock.getDelta(), 0.1);
   if (renderer.xr.isPresenting) {
     // Copy the headset pose into `camera` now; otherwise it lags until render.
     renderer.xr.updateCamera(camera);
@@ -385,6 +578,8 @@ renderer.setAnimationLoop((time) => {
       recentre();
       needsRecentre = false;
     }
+    if (drag) moveDrag();
+    else thumbsticks(dt);
     let pointed = null;
     for (const controller of controllers) {
       const target = controller.source && aimController(controller);
@@ -394,7 +589,9 @@ renderer.setAnimationLoop((time) => {
     }
     setHover(pointed);
   }
-  opponent.step(clock.getDelta());
+  opponent.step(dt);
+  ocean.step(dt, time);
+  radar.step(dt, time);
   renderer.render(scene, camera);
 });
 
@@ -404,7 +601,9 @@ redraw();
 // Lets an automated browser test find squares on screen.
 if (import.meta.env.DEV) {
   window.debug = {
-    worldOfButton: (name) => buttons[name].getWorldPosition(new THREE.Vector3()).toArray(),
+    worldOfButton: (name) => (name === 'handle' ? handle : buttons[name]).getWorldPosition(new THREE.Vector3()).toArray(),
+    sea: () => world.visible,
+    presenting: () => renderer.xr.isPresenting,
     worldOfCell(name, x, y) {
       const b = { ocean, radar }[name];
       return b.group.localToWorld(b.centre(x, y)).toArray();

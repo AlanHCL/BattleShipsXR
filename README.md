@@ -45,6 +45,14 @@ minute to wake. Games live in memory, so a sleep or restart ends them.
 | Place / fire / press | trigger | pinch | click |
 | Rotate ship | grip, or **Rotate ship** button | **Rotate ship** button | **R** |
 
+### Moving the table and changing view
+
+Inside XR, the left-hand buttons move the table **farther**, **closer**, **up** or
+**down**, switch between **passthrough** and the **sea**, mute the sound and
+**leave XR**. You can also hold the trigger (or pinch) on the orange bar to drag
+the table, or use a thumbstick (forward/back for distance, left/right to turn).
+Your distance and height are remembered.
+
 ### Lining up two headsets in the same room
 
 Headsets don't share a coordinate system through WebXR, so you align by hand:
@@ -65,7 +73,6 @@ cd web && npm test
 ## Not built yet
 
 - Voice chat for remote players (use a phone or party call for now).
-- Sound, effects and nicer ship models.
 - Taking over an abandoned seat: if a player presses **Leave**, start a new game.
 
 Passthrough needs a headset or phone browser that supports `immersive-ar`, such
