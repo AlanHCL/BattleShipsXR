@@ -6,7 +6,7 @@ import { RADIUS, woodenTable } from './furniture.js';
 import { connect } from './net.js';
 import * as sound from './sound.js';
 import { environment } from './sea.js';
-import { BUTTON_HEIGHT, avatar, board, button, highlight, label } from './view.js';
+import { avatar, board, button, highlight, label } from './view.js';
 import { edgeCarving } from './wood.js';
 
 const $ = (id) => document.getElementById(id);
@@ -67,6 +67,11 @@ table.add(furniture.group);
 const opponent = avatar();
 table.add(opponent.group);
 
+/** A square button showing a symbol instead of words. */
+function symbol(name, caption, onClick) {
+  return button(name, onClick, { icon: true, caption });
+}
+
 const buttons = {
   rotate: button('Rotate ship', () => rotate()),
   random: button('Random', () => setDraft(randomFill(draft))),
@@ -74,17 +79,17 @@ const buttons = {
   ready: button('Ready', () => net.send({ type: 'place', ships: draft }), { brass: true }),
   rematch: button('Play again', () => net.send({ type: 'rematch' }), { brass: true }),
   align: button('Align room', () => startAlign()),
-  farther: button('Move farther', () => nudge(0.15, 0)),
-  closer: button('Move closer', () => nudge(-0.15, 0)),
-  higher: button('Raise', () => nudge(0, 0.08)),
-  lower: button('Lower', () => nudge(0, -0.08)),
-  recentre: button('Recentre', () => recentre()),
-  scenery: button('Show sea', () => setScenery(!world.visible)),
-  sound: button('Mute sound', () => {
+  farther: symbol('farther', 'Move farther', () => nudge(0.15, 0)),
+  closer: symbol('closer', 'Move closer', () => nudge(-0.15, 0)),
+  higher: symbol('raise', 'Raise', () => nudge(0, 0.08)),
+  lower: symbol('lower', 'Lower', () => nudge(0, -0.08)),
+  recentre: symbol('recentre', 'Recentre', () => recentre()),
+  scenery: symbol('waves', 'Show sea', () => setScenery(!world.visible)),
+  sound: symbol('music', 'Sound on', () => {
     sound.toggleMute();
     redraw();
   }),
-  exit: button('Leave XR', () => renderer.xr.getSession()?.end()),
+  exit: symbol('exit', 'Leave XR', () => renderer.xr.getSession()?.end()),
 };
 // The buttons stand on the tabletop, tipped up like a lectern and turned
 // towards your seat, so they can be read without leaning over.
@@ -95,6 +100,12 @@ Object.values(buttons).forEach((b) => {
   b.rotation.x = -TILT;
   mySide.add(b, b.userData.stand);
 });
+
+const caption = label(0.24, 0.05);
+caption.position.set(-0.43, TABLETOP + 0.3, -0.06);
+caption.rotation.y = 0.3;
+caption.visible = false;
+mySide.add(caption);
 
 // The move bar and the menu are carved into the edge of the table itself.
 const edge = { top: TABLETOP, radius: RADIUS };
@@ -187,6 +198,13 @@ function drawShips(target, ships, options) {
   }
 }
 
+/** Names the symbol being pointed at, above the block of symbols. */
+function showCaption() {
+  const text = hover?.button?.visible && hover.button.userData.caption;
+  caption.visible = !!text;
+  if (text) caption.set(text);
+}
+
 function redraw() {
   ocean.clear();
   radar.clear();
@@ -220,33 +238,37 @@ function redraw() {
   } else if (!inXr) {
     settings.push(buttons.sound);
   }
-  buttons.scenery.set(world.visible ? 'Passthrough' : 'Show sea');
-  buttons.sound.set(sound.isMuted() ? 'Unmute' : 'Mute sound');
+  // The eye looks through to your room; the waves bring back the sea.
+  buttons.scenery.set(world.visible ? 'eye' : 'waves');
+  buttons.scenery.userData.caption = world.visible ? 'Show my room' : 'Show the sea';
+  buttons.sound.set(sound.isMuted() ? 'muted' : 'music');
+  buttons.sound.userData.caption = sound.isMuted() ? 'Sound is off' : 'Sound is on';
   handle.visible = menuButton.visible = inXr;
 
   Object.values(buttons).forEach((b) => (b.visible = false));
-  // Each row further back stands a step higher, so none hides another.
+  // Each row further back stands a step higher, so none hides another. Words
+  // go in one column on the right; symbols sit in pairs on the left.
   const lay = (list, columns) => {
     const rows = Math.ceil(list.length / columns.length);
     list.forEach((b, i) => {
-      const column = columns[Math.floor(i / rows)];
-      const back = rows - 1 - (i % rows); // the first item is furthest away
-      const z = 0.24 - back * 0.092;
-      const raise = 0.004 + back * 0.029;
-      const half = (BUTTON_HEIGHT / 2) * Math.cos(TILT);
-      b.position.set(column, TABLETOP + raise + half + 0.01, z);
-      b.rotation.y = -Math.sign(column) * 0.3;
-      const { stand } = b.userData;
+      const x = columns[i % columns.length];
+      const back = rows - 1 - Math.floor(i / columns.length); // the first items are furthest away
+      const { height, stand } = b.userData;
+      const z = 0.24 - back * (height + 0.018);
+      const raise = 0.004 + back * height * 0.4;
+      b.position.set(x, TABLETOP + raise + (height / 2) * Math.cos(TILT) + 0.01, z);
+      b.rotation.y = -Math.sign(x) * 0.3;
       const tall = raise + 0.012;
       stand.scale.y = tall;
-      stand.position.set(column, TABLETOP + tall / 2, z - 0.022);
+      stand.position.set(x, TABLETOP + tall / 2, z - 0.022);
       stand.rotation.y = b.rotation.y;
     });
   };
   lay(game, [0.385]);
-  lay(settings, settings.length > 1 ? [-0.56, -0.37] : [-0.38]);
+  lay(settings, settings.length > 1 ? [-0.48, -0.37] : [-0.38]);
   [...game, ...settings].forEach((b) => (b.visible = true));
   Object.values(buttons).forEach((b) => (b.userData.stand.visible = b.visible));
+  showCaption();
   updateFlat();
   refreshStatus();
 }
@@ -349,6 +371,7 @@ function setHover(next) {
   const key = (h) => (h?.board ? `${h.board === ocean}${h.x},${h.y}` : '');
   const changed = key(next) !== key(hover);
   hover = next;
+  showCaption();
   if (changed) redraw();
 }
 
@@ -688,7 +711,8 @@ renderer.setAnimationLoop((time) => {
       const target = controller.source && aimController(controller);
       controller.line.visible = !!controller.source;
       controller.line.scale.z = target?.distance ?? 1;
-      pointed ||= target;
+      // With two hands pointing, a button wins over whatever else is aimed at.
+      if (!pointed?.button) pointed = target?.button ? target : (pointed ?? target);
     }
     setHover(pointed);
   }

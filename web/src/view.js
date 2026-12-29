@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { SIZE, cells } from './fleet.js';
 import { kindOf, shipModel } from './ships.js';
-import { canvasTexture, carve, carvedMaterial, depthMap, grain } from './wood.js';
+import { canvasTexture, carve, carveIcon, carvedMaterial, depthMap, grain } from './wood.js';
 
 const flat = (color, extra) => new THREE.MeshStandardMaterial({ color, flatShading: true, ...extra });
 
@@ -10,7 +10,7 @@ const flat = (color, extra) => new THREE.MeshStandardMaterial({ color, flatShadi
  * A wooden plaque with a brass border and carved lettering; call `set` to
  * change its text. `brass` makes it stand out as the main thing to press.
  */
-export function label(width, height, { brass = false } = {}) {
+export function label(width, height, { brass = false, icon = false } = {}) {
   const { g, texture } = canvasTexture(1024, Math.round((1024 * height) / width));
   const { canvas } = g;
   const { d, texture: depth } = depthMap(canvas.width, canvas.height);
@@ -49,6 +49,11 @@ export function label(width, height, { brass = false } = {}) {
     g.beginPath();
     g.roundRect(inset, inset, w - inset * 2, h - inset * 2, radius * 0.6);
     g.stroke();
+    if (icon) {
+      carveIcon(g, d, text, w / 2, h / 2, h * 0.3, brass ? '#2a1704' : '#fff0d0');
+      texture.needsUpdate = depth.needsUpdate = true;
+      return;
+    }
     const lines = text.split('\n');
     const size = Math.min((h * 0.62) / lines.length, 150);
     lines.forEach((line, i) => {
@@ -88,13 +93,21 @@ function carvedBlock(width, height) {
   return block;
 }
 
-/** A carved wooden button, with a `stand` to raise it off the table. */
-export function button(text, onClick, style) {
-  const mesh = label(BUTTON_WIDTH - 0.008, BUTTON_HEIGHT - 0.008, style);
+export const ICON_SIZE = 0.092;
+
+/**
+ * A carved wooden button, with a `stand` to raise it off the table. With
+ * `icon`, it is a square block and `text` names a symbol; `caption` says what
+ * it does while something is pointing at it.
+ */
+export function button(text, onClick, { brass, icon, caption } = {}) {
+  const width = icon ? ICON_SIZE : BUTTON_WIDTH;
+  const height = icon ? ICON_SIZE : BUTTON_HEIGHT;
+  const mesh = label(width - 0.008, height - 0.008, { brass, icon });
   mesh.set(text);
-  mesh.userData.onClick = onClick;
-  mesh.add(carvedBlock(BUTTON_WIDTH, BUTTON_HEIGHT));
-  mesh.userData.stand = new THREE.Mesh(new THREE.BoxGeometry(BUTTON_WIDTH * 0.92, 1, 0.03), flat(0x3d200c, { flatShading: false }));
+  Object.assign(mesh.userData, { onClick, caption, height });
+  mesh.add(carvedBlock(width, height));
+  mesh.userData.stand = new THREE.Mesh(new THREE.BoxGeometry(width * 0.92, 1, 0.03), flat(0x3d200c, { flatShading: false }));
   return mesh;
 }
 

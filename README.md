@@ -53,6 +53,10 @@ Inside XR, press **Menu**, carved into the table's edge, to show buttons that mo
 the table, or use a thumbstick (forward/back for distance, left/right to turn).
 Your distance and height are remembered.
 
+The menu buttons are symbols; point at one to see its name. Chevrons pointing up
+or down move the table away or closer, arrows raise and lower it, the target
+recentres, the eye or waves switch view, the note mutes, and the door leaves XR.
+
 ### Lining up two headsets in the same room
 
 Headsets don't share a coordinate system through WebXR, so you align by hand:

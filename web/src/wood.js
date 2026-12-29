@@ -125,3 +125,68 @@ export function edgeCarving(text, angle, arc, { top, radius }) {
   mesh.userData.middle = new THREE.Vector3(Math.sin(angle) * (upper + lower) / 2, 0, Math.cos(angle) * (upper + lower) / 2);
   return mesh;
 }
+
+/** Line drawings for the symbol buttons, in a box from -1 to 1. */
+const ICONS = {
+  // Chevrons that shrink into the distance, or grow as they come towards you.
+  farther: (p) => { p.line(-0.8, 0.75, 0, 0.1, 0.8, 0.75); p.line(-0.55, 0.05, 0, -0.4, 0.55, 0.05); p.line(-0.3, -0.5, 0, -0.78, 0.3, -0.5); },
+  closer: (p) => { p.line(-0.3, -0.78, 0, -0.5, 0.3, -0.78); p.line(-0.55, -0.4, 0, 0.05, 0.55, -0.4); p.line(-0.8, 0.1, 0, 0.75, 0.8, 0.1); },
+  raise: (p) => { p.line(0, 0.45, 0, -0.75); p.line(-0.5, -0.25, 0, -0.75, 0.5, -0.25); p.line(-0.7, 0.78, 0.7, 0.78); },
+  lower: (p) => { p.line(0, -0.8, 0, 0.4); p.line(-0.5, -0.1, 0, 0.4, 0.5, -0.1); p.line(-0.7, 0.78, 0.7, 0.78); },
+  recentre: (p) => {
+    p.circle(0, 0, 0.52);
+    p.dot(0, 0, 0.16);
+    for (const [x, y] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) p.line(x * 0.52, y * 0.52, x * 0.9, y * 0.9);
+  },
+  music: (p) => { p.dot(-0.45, 0.55, 0.25); p.dot(0.45, 0.4, 0.25); p.line(-0.22, 0.55, -0.22, -0.5, 0.68, -0.7, 0.68, 0.4); },
+  muted: (p) => { p.dot(-0.45, 0.55, 0.25); p.line(-0.22, 0.55, -0.22, -0.6, 0.25, -0.7); p.line(0.1, 0, 0.85, 0.75); p.line(0.85, 0, 0.1, 0.75); },
+  waves: (p) => {
+    p.circle(0, -0.45, 0.28);
+    for (const y of [0.15, 0.6]) p.curve([-0.85, y], [-0.55, y - 0.3], [-0.28, y], [0, y + 0.3], [0.28, y], [0.55, y - 0.3], [0.85, y]);
+  },
+  eye: (p) => { p.curve([-0.9, 0], [0, -0.85], [0.9, 0]); p.curve([-0.9, 0], [0, 0.85], [0.9, 0]); p.dot(0, 0, 0.24); },
+  exit: (p) => { p.line(0.1, -0.75, -0.65, -0.75, -0.65, 0.75, 0.1, 0.75); p.line(-0.2, 0, 0.8, 0); p.line(0.45, -0.38, 0.82, 0, 0.45, 0.38); },
+};
+
+/** Draws one symbol with its middle at (x, y) and `half` its size. */
+function trace(g, name, x, y, half, colour) {
+  g.strokeStyle = g.fillStyle = colour;
+  g.lineWidth = half * 0.17;
+  g.lineCap = g.lineJoin = 'round';
+  const at = (u, v) => [x + u * half, y + v * half];
+  ICONS[name]({
+    line(...points) {
+      g.beginPath();
+      for (let i = 0; i < points.length; i += 2) g.lineTo(...at(points[i], points[i + 1]));
+      g.stroke();
+    },
+    // A smooth line through start, then pairs of (control, end).
+    curve(start, ...rest) {
+      g.beginPath();
+      g.moveTo(...at(...start));
+      for (let i = 0; i < rest.length; i += 2) g.quadraticCurveTo(...at(...rest[i]), ...at(...rest[i + 1]));
+      g.stroke();
+    },
+    circle(u, v, r) {
+      g.beginPath();
+      g.arc(...at(u, v), r * half, 0, Math.PI * 2);
+      g.stroke();
+    },
+    dot(u, v, r) {
+      g.beginPath();
+      g.arc(...at(u, v), r * half, 0, Math.PI * 2);
+      g.fill();
+    },
+  });
+}
+
+/** Like `carve`, for a symbol. */
+export function carveIcon(g, d, name, x, y, half, fill) {
+  d.filter = `blur(${half * 0.04}px)`;
+  trace(d, name, x, y, half, '#000');
+  d.filter = 'none';
+  const lip = half * 0.06;
+  trace(g, name, x, y + lip, half, 'rgba(255,214,160,0.75)');
+  trace(g, name, x, y - lip * 0.6, half, 'rgba(0,0,0,0.6)');
+  trace(g, name, x, y, half, fill);
+}

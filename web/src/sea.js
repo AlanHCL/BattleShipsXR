@@ -2,6 +2,7 @@
 // islands, gulls and the deck you stand on. Everything is generated in code.
 import * as THREE from 'three';
 import { woodTexture } from './furniture.js';
+import { flap, gullModel, island } from './islands.js';
 
 const SEA_LEVEL = -3.2;
 const RADIUS = 60;
@@ -167,43 +168,6 @@ function ocean(uniforms) {
 
 const solid = (color, extra) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9, ...extra });
 
-/** A sandy, wooded lump of rock. */
-function island(size) {
-  const group = new THREE.Group();
-  const mound = (radius, height, color, x, y, z) => {
-    const geometry = new THREE.IcosahedronGeometry(radius, 2);
-    const p = geometry.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      // The same corner must move the same way in every face that shares it.
-      const bump = 1 + 0.22 * Math.sin(p.getX(i) * 4.1 + p.getZ(i) * 3.3) + 0.12 * Math.sin(p.getY(i) * 7.7 + p.getX(i) * 6.2);
-      p.setXYZ(i, p.getX(i) * bump, p.getY(i) * bump, p.getZ(i) * bump);
-    }
-    const mesh = new THREE.Mesh(geometry, solid(color));
-    mesh.scale.y = height / radius;
-    mesh.position.set(x, y, z);
-    group.add(mesh);
-  };
-  mound(size, size * 0.18, 0xcdb67f, 0, 0, 0);
-  mound(size * 0.7, size * 0.55, 0x55704a, 0, size * 0.05, 0);
-  mound(size * 0.35, size * 0.5, 0x6d6a60, size * 0.35, size * 0.15, -size * 0.1);
-  return group;
-}
-
-function gull() {
-  const bird = new THREE.Group();
-  const white = new THREE.MeshBasicMaterial({ color: 0xf4f7fa, side: THREE.DoubleSide });
-  const wings = [-1, 1].map((side) => {
-    const geometry = new THREE.BufferGeometry().setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute([0, 0, -0.07, side * 0.42, 0, 0.03, 0, 0, 0.09], 3),
-    );
-    const wing = new THREE.Mesh(geometry, white);
-    bird.add(wing);
-    return wing;
-  });
-  return { bird, wings };
-}
-
 function deck() {
   const group = new THREE.Group();
   const grain = woodTexture();
@@ -241,31 +205,47 @@ export function environment() {
   const uniforms = { time: { value: 0 }, sun: { value: SUN } };
   group.add(ocean(uniforms), sky(uniforms), deck());
 
-  for (const [angle, distance, size] of [[-1.95, 26, 4], [-1.1, 36, 5.5], [0.5, 30, 3], [2.7, 24, 2.5]]) {
-    const land = island(size);
-    land.position.set(Math.cos(angle) * distance, SEA_LEVEL, Math.sin(angle) * distance);
-    group.add(land);
-  }
+  const islands = [
+    { angle: -1.98, distance: 19, size: 4.6, peak: 1.3, palms: 9, seed: 2 },
+    { angle: -1.02, distance: 27, size: 6, peak: 2.6, palms: 12, seed: 5 },
+    { angle: 0.35, distance: 23, size: 3.6, peak: 0.8, palms: 6, seed: 9 },
+    { angle: 2.75, distance: 18, size: 3.2, peak: 0.6, palms: 5, seed: 4 },
+  ].map((spec) => {
+    const land = island(spec, uniforms.time);
+    land.group.position.set(Math.cos(spec.angle) * spec.distance, SEA_LEVEL, Math.sin(spec.angle) * spec.distance);
+    group.add(land.group);
+    return { ...land, centre: land.group.position, size: spec.size };
+  });
 
-  const gulls = Array.from({ length: 6 }, (_, i) => {
-    const g = { ...gull(), radius: 5 + i * 1.7, height: 2.2 + (i % 3) * 1.1, speed: 0.12 + (i % 4) * 0.025, offset: i * 1.9 };
+  // A few gulls wheel around the deck, and a flock around each island.
+  const gull = (centre, radius, height, i) => {
+    const g = { ...gullModel(), centre, radius, height, speed: (0.5 + (i % 3) * 0.12) / Math.sqrt(radius), offset: i * 2.1 };
     group.add(g.bird);
     return g;
-  });
+  };
+  const home = new THREE.Vector3(0, 0, DECK_CENTRE_Z - 4);
+  const gulls = [
+    ...Array.from({ length: 4 }, (_, i) => gull(home, 5 + i * 1.8, 2 + (i % 3) * 1.1, i)),
+    ...islands.flatMap(({ centre, size }, n) =>
+      Array.from({ length: 4 }, (_, i) => gull(centre, size * (0.6 + i * 0.2), SEA_LEVEL + 3 + i * 0.6, n * 4 + i)),
+    ),
+  ];
 
   return {
     group,
     /** `seconds` since the page opened. */
     update(seconds) {
       uniforms.time.value = seconds;
-      for (const { bird, wings, radius, height, speed, offset } of gulls) {
+      for (const { bird, wings, centre, radius, height, speed, offset } of gulls) {
         const a = seconds * speed + offset;
-        bird.position.set(Math.cos(a) * radius, height + Math.sin(a * 3) * 0.3, DECK_CENTRE_Z + Math.sin(a) * radius - 4);
-        bird.rotation.y = -a; // nose along the direction of travel
-        const flap = Math.sin(seconds * 7 + offset) * 0.5;
-        wings[0].rotation.z = -flap;
-        wings[1].rotation.z = flap;
+        bird.position.set(centre.x + Math.cos(a) * radius, height + Math.sin(a * 3) * 0.3, centre.z + Math.sin(a) * radius);
+        bird.rotation.set(0, Math.PI - a, -0.25); // nose forward, banked into the turn
+        // Beat for a while, then glide.
+        const beating = THREE.MathUtils.smoothstep(Math.sin(seconds * 0.6 + offset), -0.2, 0.4);
+        const beat = seconds * 8 + offset;
+        flap(wings, 0.1 + Math.sin(beat) * 0.55 * beating, -0.12 + Math.sin(beat - 0.9) * 0.5 * beating);
       }
+      islands.forEach((i) => i.update(seconds));
     },
   };
 }
