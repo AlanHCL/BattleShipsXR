@@ -63,6 +63,12 @@ Headsets don't share a coordinate system through WebXR, so you align by hand:
 3. In passthrough, each player presses **Align room**, touches **A** and pulls the
    trigger, then does the same at **B**. Both use the same A and the same B.
 
+## Without a headset
+
+Phones open in a flat 2D view: tap a square to place a ship or fire. On a
+computer, press **Flat 2D board** for the same view, or play in 3D with the
+mouse. Flat and headset players can play each other.
+
 ## Tests
 
 ```sh

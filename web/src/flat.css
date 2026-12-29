@@ -1,0 +1,39 @@
+#flat { position: fixed; inset: 0; z-index: 1; overflow: auto; display: flex; flex-direction: column; align-items: center;
+        gap: 6px; padding: 6px 8px calc(10px + env(safe-area-inset-bottom)); background: #06131f;
+        touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+#flat-code { color: #a9d4ee; font-size: 14px; letter-spacing: .08em; }
+#flat-status { margin: 0; min-height: 2.4em; display: flex; align-items: center; text-align: center;
+               white-space: pre-line; font-size: 18px; font-weight: 600; }
+#flat[data-turn="yours"] #flat-status { color: #ffd27a; }
+.boards { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 10px 20px; }
+.boards figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.boards figcaption { font-size: 13px; color: #a9d4ee; }
+.sea { display: grid; grid-template: repeat(10, 1fr) / repeat(10, 1fr); gap: 1px; padding: 1px; background: #2b5a7a;
+       width: min(94vw, 54dvh, 480px); aspect-ratio: 1; }
+.sea button { position: relative; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: #0f4a6e;
+              min-width: 0; min-height: 0; -webkit-tap-highlight-color: transparent; }
+.sea button::before, .sea button::after { content: ''; position: absolute; }
+.sea .ship::before { inset: 14% 0; background: #9aa7b0; }
+.sea .ship.down::before { inset: 0 14%; }
+.sea .ship.across.stern::before { left: 12%; border-radius: 35% 0 0 35%; }
+.sea .ship.across.bow::before { right: 8%; border-radius: 0 100% 100% 0; }
+.sea .ship.down.stern::before { top: 12%; border-radius: 35% 35% 0 0; }
+.sea .ship.down.bow::before { bottom: 8%; border-radius: 0 0 100% 100%; }
+.sea .sunk::before { background: #7a3527; }
+.sea .miss::after { inset: 34%; border-radius: 50%; background: #dff6ff; }
+.sea .hit::after { inset: 20%; border-radius: 50%; background: radial-gradient(#ffe066 20%, #ff5a1c 55%, #b51f00); }
+.sea .fresh::after { animation: land .6s ease-out; }
+@keyframes land { from { transform: scale(2.6); opacity: 0; } }
+/* While playing, the sea you shoot at is the big one. */
+#flat[data-stage="placing"] .enemy { display: none; }
+#flat[data-stage="playing"] .enemy { order: -1; }
+#flat[data-stage="playing"] .enemy .sea { width: min(94vw, 45dvh, 480px); }
+#flat[data-stage="playing"] .own .sea { width: min(56vw, 24dvh, 300px); }
+#flat[data-stage="playing"][data-turn="theirs"] .enemy .sea { opacity: .7; }
+.controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.controls button { width: auto; margin: 0; min-height: 44px; }
+@media (orientation: landscape) {
+  .sea { width: min(46vw, 66dvh, 480px); }
+  #flat[data-stage="playing"] .enemy .sea { width: min(46vw, 62dvh, 480px); }
+  #flat[data-stage="playing"] .own .sea { width: min(30vw, 46dvh, 300px); }
+}

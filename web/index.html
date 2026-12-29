@@ -47,6 +47,24 @@
     <p>Hide your fleet. Hunt theirs.</p>
     <button id="start">Start</button>
   </div>
+  <div id="flat" data-stage="placing" hidden>
+    <div id="flat-code"></div>
+    <p id="flat-status" role="status"></p>
+    <div class="boards">
+      <figure class="own"><figcaption>Your fleet</figcaption><div class="sea" id="flat-mine"></div></figure>
+      <figure class="enemy"><figcaption>Enemy waters: tap to fire</figcaption><div class="sea" id="flat-theirs"></div></figure>
+    </div>
+    <div class="controls">
+      <button id="flat-rotate"></button>
+      <button id="flat-undo">Undo</button>
+      <button id="flat-random">Random</button>
+      <button id="flat-ready">Ready</button>
+      <button id="flat-rematch">Play again</button>
+      <button id="flat-sound">Mute</button>
+      <button id="flat-view3d">3D view</button>
+      <button id="flat-leave">Leave game</button>
+    </div>
+  </div>
   <div id="menu">
     <h1>Battleships XR</h1>
     <div id="lobby">
@@ -63,6 +81,7 @@
       </div>
       <button id="enter-ar" disabled>Enter passthrough (AR)</button>
       <button id="enter-vr" disabled>Enter floating sea (VR)</button>
+      <button id="use-flat">Flat 2D board</button>
       <button id="leave">Leave game</button>
     </div>
     <p id="message" role="status"></p>

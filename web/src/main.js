@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import './flat.css';
+import { flatView } from './flat.js';
 import { FLEET, cells, fits, randomFill } from './fleet.js';
 import { woodenTable } from './furniture.js';
 import { connect } from './net.js';
@@ -170,6 +172,7 @@ function statusText() {
 
 function refreshStatus() {
   status.set(statusText());
+  flat?.status(statusText());
 }
 
 /** Draws ships, telling the two ships of length 3 apart. */
@@ -223,6 +226,7 @@ function redraw() {
   game.forEach((b, i) => b.position.set(0.39, 1.2 - i * 0.065, 0.22));
   settings.forEach((b, i) => b.position.set(-0.39, (inXr ? 1.36 : 0.97) - i * 0.065, 0.22));
   [...game, ...settings].forEach((b) => (b.visible = true));
+  updateFlat();
   refreshStatus();
 }
 
@@ -329,16 +333,69 @@ function click(target) {
     target.button.userData.onClick();
   } else if (target?.board === ocean && placing()) {
     hover = target;
-    const ship = ghost();
-    if (ship && fits(draft, ship)) {
-      sound.play('place');
-      setDraft([...draft, ship]);
-    }
-    else redraw();
-  } else if (target?.board === radar && view?.your_turn) {
-    net.send({ type: 'fire', x: target.x, y: target.y });
+    placeAt(target.x, target.y);
+  } else if (target?.board === radar) {
+    fireAt(target.x, target.y);
   }
 }
+
+/** Puts the next ship of the fleet with its end on this square, if it fits. */
+function placeAt(x, y) {
+  if (!placing() || draft.length >= FLEET.length) return false;
+  const ship = { x, y, len: FLEET[draft.length], horizontal };
+  if (!fits(draft, ship)) {
+    redraw();
+    return false;
+  }
+  sound.play('place');
+  notice = '';
+  setDraft([...draft, ship]);
+  return true;
+}
+
+function fireAt(x, y) {
+  if (view?.your_turn && !view.shots.some((s) => s.x === x && s.y === y)) net.send({ type: 'fire', x, y });
+}
+
+// ---------- the flat 2D view ----------
+// Phones start in it; anyone can switch, and the choice is remembered.
+const onPhone =
+  matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600 && !/OculusBrowser/.test(navigator.userAgent);
+let preferFlat = (localStorage.getItem('battleships-view') ?? (onPhone ? 'flat' : '3d')) === 'flat';
+
+const flat = flatView($('flat'), {
+  place(x, y) {
+    if (placing() && draft.length < FLEET.length && !placeAt(x, y)) flash("That ship won't fit there");
+  },
+  fire: fireAt,
+  rotate,
+  undo: () => setDraft(draft.slice(0, -1)),
+  random: () => setDraft(randomFill(draft.length < FLEET.length ? draft : [])),
+  ready: () => net.send({ type: 'place', ships: draft }),
+  rematch: () => net.send({ type: 'rematch' }),
+  sound: () => {
+    sound.toggleMute();
+    redraw();
+  },
+  view3d: () => chooseView(false),
+  leave: () => $('leave').click(),
+});
+
+function chooseView(flatWanted) {
+  preferFlat = flatWanted;
+  localStorage.setItem('battleships-view', flatWanted ? 'flat' : '3d');
+  redraw();
+}
+
+const showingFlat = () => preferFlat && !!view && !renderer.xr.isPresenting;
+
+function updateFlat() {
+  $('flat').hidden = !showingFlat();
+  $('menu').hidden = showingFlat();
+  // Once the game is over the server reveals the whole enemy fleet.
+  flat.update({ view, draft, code, horizontal, placing: placing(), muted: sound.isMuted() });
+}
+$('use-flat').onclick = () => chooseView(true);
 
 function aim(event) {
   const pointer = new THREE.Vector2((event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / innerHeight) * 2);
@@ -574,7 +631,7 @@ function transform(object) {
 }
 
 function sendPose() {
-  if (view?.mode !== 'remote' || !view.opponent_connected) return;
+  if (view?.mode !== 'remote' || !view.opponent_connected || showingFlat()) return;
   inverse.copy(table.matrixWorld).invert();
   const pose = { head: transform(camera), left: null, right: null };
   for (const { source, grip } of controllers) {
@@ -614,7 +671,7 @@ renderer.setAnimationLoop((time) => {
   furniture.stand(table.position.y);
   ocean.step(dt, time);
   radar.step(dt, time);
-  renderer.render(scene, camera);
+  if (!showingFlat()) renderer.render(scene, camera); // save the phone's battery
 });
 
 seatTable();
