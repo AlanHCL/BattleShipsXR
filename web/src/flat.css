@@ -10,7 +10,7 @@
 .boards figcaption { font-size: 13px; color: #a9d4ee; }
 .sea { display: grid; grid-template: repeat(10, 1fr) / repeat(10, 1fr); gap: 1px; padding: 1px; background: #2b5a7a;
        width: min(94vw, 54dvh, 480px); aspect-ratio: 1; }
-.sea button { position: relative; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: #0f4a6e;
+.sea button { box-shadow: none; transform: none !important; filter: none !important; position: relative; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: #0f4a6e;
               min-width: 0; min-height: 0; -webkit-tap-highlight-color: transparent; }
 .sea button::before, .sea button::after { content: ''; position: absolute; }
 .sea .ship::before { inset: 14% 0; background: #9aa7b0; }
@@ -31,7 +31,7 @@
 #flat[data-stage="playing"] .own .sea { width: min(56vw, 24dvh, 300px); }
 #flat[data-stage="playing"][data-turn="theirs"] .enemy .sea { opacity: .7; }
 .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.controls button { width: auto; margin: 0; min-height: 44px; }
+.controls button { width: auto; margin: 0 0 3px; min-height: 44px; }
 @media (orientation: landscape) {
   .sea { width: min(46vw, 66dvh, 480px); }
   #flat[data-stage="playing"] .enemy .sea { width: min(46vw, 62dvh, 480px); }

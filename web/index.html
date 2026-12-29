@@ -11,7 +11,11 @@
             background: #0b2234ee; border: 1px solid #2b5a7a; border-radius: 12px; }
     h1 { margin: 0 0 10px; font-size: 18px; }
     button, input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #3d7aa0; }
-    button { background: #15527a; color: inherit; cursor: pointer; width: 100%; margin-top: 8px; }
+    button { width: 100%; margin-top: 8px; cursor: pointer; color: #fff0d0; font-weight: 600; border-color: #d9a74a;
+             background: linear-gradient(#a96c36, #774420); box-shadow: 0 3px 0 #3d200c, inset 0 1px 0 #ffe2b455;
+             text-shadow: 0 1px 2px #2a1204; transition: filter .15s; }
+    button:hover:enabled { filter: brightness(1.18); }
+    button:active:enabled { transform: translateY(2px); box-shadow: 0 1px 0 #3d200c; }
     button:disabled { opacity: .45; cursor: default; }
     input { width: 100%; box-sizing: border-box; margin-top: 12px; background: #06131f; color: inherit;
             text-transform: uppercase; letter-spacing: .2em; text-align: center; }
@@ -27,7 +31,8 @@
     #splash h2 span { color: #ffb43a; }
     #splash p { margin: 0; color: #a9d4ee; font-size: 18px; }
     #splash svg { width: min(460px, 80vw); animation: bob 3s ease-in-out infinite; }
-    #splash button { width: auto; padding: 14px 44px; font-size: 20px; background: #a86a12; border-color: #ffb43a; }
+    #splash button, #flat-ready, #flat-rematch { color: #2a1704; text-shadow: none; background: linear-gradient(#f4cd6a, #b98322); }
+    #splash button { width: auto; padding: 14px 44px; font-size: 20px; }
     @keyframes bob { 50% { transform: translateY(8px) rotate(-1deg); } }
     @media (prefers-reduced-motion: reduce) { #splash svg { animation: none; } }
   </style>

@@ -1,7 +1,7 @@
 // The round wooden table the game sits on.
 import * as THREE from 'three';
 
-const RADIUS = 0.66;
+export const RADIUS = 0.66;
 const THICKNESS = 0.045;
 
 /** Planks with wavy grain, drawn on a canvas so there is no image to download. */

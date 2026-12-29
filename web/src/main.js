@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import './flat.css';
 import { flatView } from './flat.js';
 import { FLEET, cells, fits, randomFill } from './fleet.js';
-import { woodenTable } from './furniture.js';
+import { RADIUS, woodenTable } from './furniture.js';
 import { connect } from './net.js';
 import * as sound from './sound.js';
 import { environment } from './sea.js';
-import { avatar, board, button, label } from './view.js';
+import { avatar, board, button, highlight, label } from './view.js';
+import { edgeCarving } from './wood.js';
 
 const $ = (id) => document.getElementById(id);
 // From the player to the middle of the table, and how far it is raised or
@@ -70,8 +71,8 @@ const buttons = {
   rotate: button('Rotate ship', () => rotate()),
   random: button('Random', () => setDraft(randomFill(draft))),
   clear: button('Clear', () => setDraft([])),
-  ready: button('Ready', () => net.send({ type: 'place', ships: draft })),
-  rematch: button('Play again', () => net.send({ type: 'rematch' })),
+  ready: button('Ready', () => net.send({ type: 'place', ships: draft }), { brass: true }),
+  rematch: button('Play again', () => net.send({ type: 'rematch' }), { brass: true }),
   align: button('Align room', () => startAlign()),
   farther: button('Move farther', () => nudge(0.15, 0)),
   closer: button('Move closer', () => nudge(-0.15, 0)),
@@ -85,29 +86,26 @@ const buttons = {
   }),
   exit: button('Leave XR', () => renderer.xr.getSession()?.end()),
 };
-const GAME_BUTTONS = ['rotate', 'random', 'clear', 'ready', 'rematch', 'align'];
-Object.entries(buttons).forEach(([name, b]) => {
-  b.rotation.y = GAME_BUTTONS.includes(name) ? -0.5 : 0.5;
+// The buttons are blocks lying on the tabletop, tipped a little to face you.
+const TABLETOP = ocean.group.position.y - 0.005;
+Object.values(buttons).forEach((b) => {
+  b.rotation.x = -Math.PI / 2 + 0.22;
   mySide.add(b);
 });
 
-// Hold the trigger (or pinch) on this bar to drag the whole table around.
-const handle = label(0.34, 0.05, '#a86a12');
-handle.set('≡  hold to move  ≡');
-handle.position.set(-0.07, 0.875, 0.69);
-handle.rotation.x = -0.7;
+// The move bar and the menu are carved into the edge of the table itself.
+const edge = { top: TABLETOP, radius: RADIUS };
+// Hold the trigger (or pinch) on this one to drag the whole table around.
+const handle = edgeCarving('≡  HOLD TO MOVE  ≡', -0.12, 0.6, edge);
 handle.userData.onClick = () => {};
-mySide.add(handle);
-
-// Opens and closes the left-hand column, which is otherwise out of the way.
+// This opens and closes the left-hand column, which is otherwise out of the way.
 let menuOpen = false;
-const menuButton = button('Table menu', () => {
+const menuButton = edgeCarving('MENU', 0.36, 0.26, edge);
+menuButton.userData.onClick = () => {
   menuOpen = !menuOpen;
   redraw();
-});
-menuButton.position.set(0.2, 0.875, 0.69);
-menuButton.rotation.x = -0.7;
-mySide.add(menuButton);
+};
+mySide.add(handle, menuButton);
 
 // ---------- game state ----------
 let seat = 0;
@@ -222,11 +220,12 @@ function redraw() {
   buttons.scenery.set(world.visible ? 'Passthrough' : 'Show sea');
   buttons.sound.set(sound.isMuted() ? 'Unmute' : 'Mute sound');
   handle.visible = menuButton.visible = inXr;
-  menuButton.set(menuOpen ? 'Close menu' : 'Table menu');
 
   Object.values(buttons).forEach((b) => (b.visible = false));
-  game.forEach((b, i) => b.position.set(0.39, 1.2 - i * 0.065, 0.22));
-  settings.forEach((b, i) => b.position.set(-0.39, (inXr ? 1.36 : 0.97) - i * 0.065, 0.22));
+  // Two rows of blocks down the sides of your board, nearest item first.
+  const lay = (list, x) => list.forEach((b, i) => b.position.set(x, TABLETOP + 0.022, 0.08 + (i - (list.length - 4) / 2) * 0.068));
+  lay(game, 0.38);
+  lay(settings, -0.38);
   [...game, ...settings].forEach((b) => (b.visible = true));
   updateFlat();
   refreshStatus();
@@ -323,6 +322,10 @@ function pick() {
 }
 
 function setHover(next) {
+  if (next?.button !== hover?.button) {
+    if (hover?.button) highlight(hover.button, false);
+    if (next?.button) highlight(next.button, true);
+  }
   const key = (h) => (h?.board ? `${h.board === ocean}${h.x},${h.y}` : '');
   const changed = key(next) !== key(hover);
   hover = next;
@@ -683,7 +686,10 @@ redraw();
 // Lets an automated browser test find squares on screen.
 if (import.meta.env.DEV) {
   window.debug = {
-    worldOfButton: (name) => ({ handle, menu: menuButton }[name] ?? buttons[name]).getWorldPosition(new THREE.Vector3()).toArray(),
+    worldOfButton(name) {
+      const control = { handle, menu: menuButton }[name] ?? buttons[name];
+      return control.localToWorld((control.userData.middle ?? new THREE.Vector3()).clone()).toArray();
+    },
     sea: () => world.visible,
     shown: () => Object.keys(buttons).filter((n) => buttons[n].visible).join(' '),
     presenting: () => renderer.xr.isPresenting,

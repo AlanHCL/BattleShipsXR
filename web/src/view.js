@@ -2,50 +2,73 @@
 import * as THREE from 'three';
 import { SIZE, cells } from './fleet.js';
 import { kindOf, shipModel } from './ships.js';
+import { canvasTexture, carve, grain } from './wood.js';
 
 const flat = (color, extra) => new THREE.MeshStandardMaterial({ color, flatShading: true, ...extra });
 
-/** A plane showing canvas-drawn text; call `set` to change it. */
-export function label(width, height, background = '#0b2234') {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = Math.round((1024 * height) / width);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
+/**
+ * A wooden plaque with a brass border and carved lettering; call `set` to
+ * change its text. `brass` makes it stand out as the main thing to press.
+ */
+export function label(width, height, { brass = false } = {}) {
+  const { g, texture } = canvasTexture(1024, Math.round((1024 * height) / width));
+  const { canvas } = g;
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(width, height),
     new THREE.MeshBasicMaterial({ map: texture, transparent: true }),
   );
+  const radius = canvas.height * 0.2;
   let last;
   mesh.set = (text) => {
     if (text === last) return;
     last = text;
-    const g = canvas.getContext('2d');
-    g.clearRect(0, 0, canvas.width, canvas.height);
-    g.fillStyle = background;
+    const w = canvas.width;
+    const h = canvas.height;
+    g.clearRect(0, 0, w, h);
+    g.save();
     g.beginPath();
-    g.roundRect(0, 0, canvas.width, canvas.height, 40);
-    g.fill();
-    g.fillStyle = '#e8f4ff';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
+    g.roundRect(0, 0, w, h, radius);
+    g.clip();
+    grain(g, w, h, brass ? ['#f4cd6a', '#b98322'] : ['#a96c36', '#774420']);
+    // Bevel: light along the top edge, shade along the bottom.
+    g.fillStyle = 'rgba(255,226,180,0.45)';
+    g.fillRect(0, 0, w, h * 0.06);
+    g.fillStyle = 'rgba(30,10,0,0.5)';
+    g.fillRect(0, h * 0.91, w, h * 0.09);
+    g.restore();
+    const inset = h * 0.1;
+    g.lineWidth = Math.max(5, h * 0.035);
+    g.strokeStyle = brass ? '#6b4308' : '#d9a74a';
+    g.beginPath();
+    g.roundRect(inset, inset, w - inset * 2, h - inset * 2, radius * 0.6);
+    g.stroke();
     const lines = text.split('\n');
-    const size = Math.min(canvas.height / (lines.length + 0.6), 130);
-    g.font = `600 ${size}px system-ui, sans-serif`;
+    const size = Math.min((h * 0.74) / lines.length, 130);
     lines.forEach((line, i) => {
-      const y = canvas.height / 2 + (i - (lines.length - 1) / 2) * size * 1.15;
-      g.fillText(line, canvas.width / 2, y, canvas.width - 40);
+      const y = h / 2 + (i - (lines.length - 1) / 2) * size * 1.1;
+      // Cream inlay on wood, dark engraving on brass.
+      carve(g, line, w / 2, y, size, w - inset * 4, brass ? '#2a1704' : '#fff0d0');
     });
     texture.needsUpdate = true;
   };
   return mesh;
 }
 
-export function button(text, onClick) {
-  const mesh = label(0.17, 0.055, '#15527a');
+/** A solid wooden block to lay on the table. */
+export function button(text, onClick, style) {
+  const mesh = label(0.2, 0.06, style);
   mesh.set(text);
   mesh.userData.onClick = onClick;
+  const block = new THREE.Mesh(new THREE.BoxGeometry(0.195, 0.055, 0.012), flat(0x3d200c, { flatShading: false }));
+  block.position.z = -0.007;
+  mesh.add(block);
   return mesh;
+}
+
+/** Brightens and enlarges a control while something is pointing at it. */
+export function highlight(control, on) {
+  control.material.color.setScalar(on ? 1.45 : 1);
+  if (control.geometry.type === 'PlaneGeometry') control.scale.setScalar(on ? 1.08 : 1);
 }
 
 /**
