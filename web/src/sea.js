@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { woodTexture } from './furniture.js';
 import { flap, gullModel, island } from './islands.js';
+import { sailingShip } from './sailing.js';
+import { WAVE_PACE, waveCalls } from './waves.js';
 
 const SEA_LEVEL = -3.2;
 const RADIUS = 60;
@@ -104,7 +106,7 @@ function ocean(uniforms) {
      void wave(vec2 at, vec2 heading, float length, float height, inout vec3 p) {
        vec2 d = normalize(heading);
        float k = 6.2832 / length;
-       float phase = k * dot(d, at) - sqrt(9.8 * k) * time * 0.7;
+       float phase = k * dot(d, at) - sqrt(9.8 * k) * time * ${WAVE_PACE.toFixed(3)};
        p.xz += d * cos(phase) * height * 0.7;
        p.y += sin(phase) * height;
        slope.xz += d * cos(phase) * height * k;
@@ -117,10 +119,7 @@ function ocean(uniforms) {
        vec3 moved = p;
        // Flatten far away, where the mesh is too coarse to carry waves.
        float fade = 1.0 - smoothstep(16.0, 45.0, length(p.xz));
-       wave(p.xz, vec2(1.0, 0.6), 11.0, 0.26 * fade, moved);
-       wave(p.xz, vec2(0.3, 1.0), 6.5, 0.15 * fade, moved);
-       wave(p.xz, vec2(-0.7, 0.8), 3.7, 0.08 * fade, moved);
-       wave(p.xz, vec2(0.9, -0.2), 2.3, 0.045 * fade, moved);
+       ${waveCalls('p.xz', 'moved')}
        world = (modelMatrix * vec4(moved, 1.0)).xyz;
        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
      }`,
@@ -231,6 +230,9 @@ export function environment() {
     ),
   ];
 
+  const ship = sailingShip(uniforms.time, SEA_LEVEL, new THREE.Vector3(0, 0, DECK_CENTRE_Z));
+  group.add(ship.group);
+
   return {
     group,
     /** `seconds` since the page opened. */
@@ -246,6 +248,7 @@ export function environment() {
         flap(wings, 0.1 + Math.sin(beat) * 0.55 * beating, -0.12 + Math.sin(beat - 0.9) * 0.5 * beating);
       }
       islands.forEach((i) => i.update(seconds));
+      ship.update(seconds);
     },
   };
 }

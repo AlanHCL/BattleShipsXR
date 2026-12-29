@@ -166,7 +166,7 @@ const orange = new THREE.MeshStandardMaterial({ color: 0xf2a02c });
  * Combines the still meshes directly inside `group` into one per material,
  * which is far cheaper to draw on a headset.
  */
-function bake(group) {
+export function bake(group) {
   const byMaterial = new Map();
   for (const mesh of [...group.children].filter((c) => c.isMesh)) {
     mesh.updateMatrix();
