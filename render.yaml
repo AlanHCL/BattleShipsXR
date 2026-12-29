@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: battleships-xr
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz

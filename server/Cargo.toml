@@ -1,0 +1,16 @@
+[package]
+name = "battleships-server"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = { version = "0.8.9", features = ["ws"] }
+futures-util = { version = "0.3.34", features = ["sink"] }
+rand = "0.10.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1.55.1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "signal"] }
+tower-http = { version = "0.7.1", features = ["fs"] }
+
+[dev-dependencies]
+tokio-tungstenite = "0.30.0"

@@ -1,1 +1,70 @@
 # BattleShipsXR
+
+Two-player Battleships in WebXR, across a real table or across the internet.
+
+- `server/`: Rust (Axum). Enforces the rules, keeps enemy ships secret, relays
+  head and hand positions, and serves the web page.
+- `web/`: Three.js WebXR client. Also playable with a mouse in a normal browser.
+
+## Run it on your computer
+
+Needs [Rust](https://rustup.rs) and Node 22 or newer.
+
+```sh
+cd web && npm install && npm run build
+cd ../server && cargo run --release
+```
+
+Open <http://localhost:8080> in two tabs: create a game in one, join with the
+code in the other.
+
+While editing the client, run `cargo run` in `server/` and `npm run dev` in
+`web/`, then open the address Vite prints.
+
+## Put it online for free (Render)
+
+WebXR only works over HTTPS (or `localhost`), so headsets need a hosted copy.
+
+1. Sign up at <https://render.com> with your GitHub account.
+2. Choose **New > Blueprint** and pick this repository (and the branch you want).
+3. Apply. Render builds the `Dockerfile` and gives you an `https://...onrender.com` address.
+
+The free service sleeps after 15 minutes with no traffic and takes about a
+minute to wake. Games live in memory, so a sleep or restart ends them.
+
+## Play
+
+1. Both players open the address in their headset browser.
+2. One creates a game (**same room** or **remote player**); the other types the code.
+3. Press **Enter passthrough** or **Enter floating sea**.
+
+| Action | Controller | Hands | Mouse |
+| --- | --- | --- | --- |
+| Place / fire / press | trigger | pinch | click |
+| Rotate ship | grip, or **Rotate ship** button | **Rotate ship** button | **R** |
+
+### Lining up two headsets in the same room
+
+Headsets don't share a coordinate system through WebXR, so you align by hand:
+
+1. Put two marks, **A** and **B**, at least 30 cm apart on a real table.
+2. One player stands on the A side, the other (who joined) on the B side.
+   The player who created the game takes A.
+3. In passthrough, each player presses **Align room**, touches **A** and pulls the
+   trigger, then does the same at **B**. Both use the same A and the same B.
+
+## Tests
+
+```sh
+cd server && cargo test
+cd web && npm test
+```
+
+## Not built yet
+
+- Voice chat for remote players (use a phone or party call for now).
+- Sound, effects and nicer ship models.
+- Taking over an abandoned seat: if a player presses **Leave**, start a new game.
+
+Passthrough needs a headset or phone browser that supports `immersive-ar`, such
+as Meta Quest Browser. Apple Vision Pro's Safari offers the VR mode only.
