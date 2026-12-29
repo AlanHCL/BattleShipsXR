@@ -47,8 +47,8 @@ minute to wake. Games live in memory, so a sleep or restart ends them.
 
 ### Moving the table and changing view
 
-Inside XR, the left-hand buttons move the table **farther**, **closer**, **up** or
-**down**, switch between **passthrough** and the **sea**, mute the sound and
+Inside XR, press **Table menu** on the orange bar to show buttons that move the table
+**farther**, **closer**, **up** or **down**, switch between **passthrough** and the **sea**, mute the sound and
 **leave XR**. You can also hold the trigger (or pinch) on the orange bar to drag
 the table, or use a thumbstick (forward/back for distance, left/right to turn).
 Your distance and height are remembered.

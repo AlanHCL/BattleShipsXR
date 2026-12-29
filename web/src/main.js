@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FLEET, cells, fits, randomFill } from './fleet.js';
+import { woodenTable } from './furniture.js';
 import { connect } from './net.js';
 import * as sound from './sound.js';
 import { avatar, board, button, environment, label } from './view.js';
@@ -7,7 +8,7 @@ import { avatar, board, button, environment, label } from './view.js';
 const $ = (id) => document.getElementById(id);
 // From the player to the middle of the table, and how far it is raised or
 // lowered. The player's own adjustments are remembered on their device.
-const DEFAULT_PLACE = { distance: 0.95, height: 0 };
+const DEFAULT_PLACE = { distance: 1.0, height: 0 };
 const place = { ...DEFAULT_PLACE, ...JSON.parse(localStorage.getItem('battleships-table') ?? '{}') };
 const DESK_DISTANCE = 0.65;
 
@@ -54,6 +55,9 @@ radar.group.position.set(0, 1.28, -0.12);
 const status = label(0.62, 0.14);
 status.position.set(0, 1.66, -0.12);
 mySide.add(ocean.group, radar.group, status);
+// Just under the boards, so they rest on it without flickering.
+const furniture = woodenTable(ocean.group.position.y - 0.005);
+table.add(furniture.group);
 
 const opponent = avatar();
 table.add(opponent.group);
@@ -86,10 +90,20 @@ Object.entries(buttons).forEach(([name, b]) => {
 // Hold the trigger (or pinch) on this bar to drag the whole table around.
 const handle = label(0.34, 0.05, '#a86a12');
 handle.set('≡  hold to move  ≡');
-handle.position.set(0, 0.82, 0.6);
+handle.position.set(-0.07, 0.875, 0.69);
 handle.rotation.x = -0.7;
 handle.userData.onClick = () => {};
 mySide.add(handle);
+
+// Opens and closes the left-hand column, which is otherwise out of the way.
+let menuOpen = false;
+const menuButton = button('Table menu', () => {
+  menuOpen = !menuOpen;
+  redraw();
+});
+menuButton.position.set(0.2, 0.875, 0.69);
+menuButton.rotation.x = -0.7;
+mySide.add(menuButton);
 
 // ---------- game state ----------
 let seat = 0;
@@ -192,21 +206,22 @@ function redraw() {
 
   const inXr = renderer.xr.isPresenting;
   const settings = [];
-  if (inXr) {
-    if (arSession && !world.visible && view?.mode === 'together') game.push(buttons.align);
+  if (inXr && arSession && !world.visible && view?.mode === 'together') game.push(buttons.align);
+  if (inXr && menuOpen) {
     settings.push(buttons.farther, buttons.closer, buttons.higher, buttons.lower, buttons.recentre);
     if (arSession) settings.push(buttons.scenery);
     settings.push(buttons.sound, buttons.exit);
-  } else {
+  } else if (!inXr) {
     settings.push(buttons.sound);
   }
   buttons.scenery.set(world.visible ? 'Passthrough' : 'Show sea');
   buttons.sound.set(sound.isMuted() ? 'Unmute' : 'Mute sound');
-  handle.visible = inXr;
+  handle.visible = menuButton.visible = inXr;
+  menuButton.set(menuOpen ? 'Close menu' : 'Table menu');
 
   Object.values(buttons).forEach((b) => (b.visible = false));
   game.forEach((b, i) => b.position.set(0.39, 1.2 - i * 0.065, 0.22));
-  settings.forEach((b, i) => b.position.set(-0.39, (inXr ? 1.3 : 0.95) - i * 0.065, 0.22));
+  settings.forEach((b, i) => b.position.set(-0.39, (inXr ? 1.36 : 0.97) - i * 0.065, 0.22));
   [...game, ...settings].forEach((b) => (b.visible = true));
   refreshStatus();
 }
@@ -293,7 +308,7 @@ const raycaster = new THREE.Raycaster();
 
 /** What the ray is on: a visible button or a board square. */
 function pick() {
-  const targets = [...Object.values(buttons), handle].filter((b) => b.visible).concat(ocean.surface, radar.surface);
+  const targets = [...Object.values(buttons), handle, menuButton].filter((b) => b.visible).concat(ocean.surface, radar.surface);
   const hit = raycaster.intersectObjects(targets, false)[0];
   if (!hit) return null;
   if (hit.object.userData.onClick) return { button: hit.object, distance: hit.distance };
@@ -332,6 +347,11 @@ function aim(event) {
 }
 renderer.domElement.addEventListener('pointermove', (e) => setHover(aim(e)));
 renderer.domElement.addEventListener('pointerdown', (e) => e.button === 0 && click(aim(e)));
+$('start').onclick = () => {
+  $('splash').classList.add('gone');
+  sound.play('turn');
+};
+
 // Audio may only start from a user gesture.
 addEventListener('pointerdown', () => sound.unlock(), { capture: true });
 addEventListener('keydown', (e) => e.key.toLowerCase() === 'r' && e.target.tagName !== 'INPUT' && rotate());
@@ -519,6 +539,7 @@ renderer.xr.addEventListener('sessionend', () => {
   arSession = false;
   drag = null;
   aligning = null;
+  menuOpen = false;
   world.visible = true;
   sound.setSea(false);
   // Three restores the canvas after this event, so tidy up on the next tick.
@@ -590,6 +611,7 @@ renderer.setAnimationLoop((time) => {
     setHover(pointed);
   }
   opponent.step(dt);
+  furniture.stand(table.position.y);
   ocean.step(dt, time);
   radar.step(dt, time);
   renderer.render(scene, camera);
@@ -601,8 +623,9 @@ redraw();
 // Lets an automated browser test find squares on screen.
 if (import.meta.env.DEV) {
   window.debug = {
-    worldOfButton: (name) => (name === 'handle' ? handle : buttons[name]).getWorldPosition(new THREE.Vector3()).toArray(),
+    worldOfButton: (name) => ({ handle, menu: menuButton }[name] ?? buttons[name]).getWorldPosition(new THREE.Vector3()).toArray(),
     sea: () => world.visible,
+    shown: () => Object.keys(buttons).filter((n) => buttons[n].visible).join(' '),
     presenting: () => renderer.xr.isPresenting,
     worldOfCell(name, x, y) {
       const b = { ocean, radar }[name];

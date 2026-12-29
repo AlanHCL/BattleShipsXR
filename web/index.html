@@ -18,9 +18,35 @@
     #code { font-size: 34px; letter-spacing: .25em; text-align: center; margin: 6px 0; }
     #message { min-height: 1.2em; margin: 8px 0 0; color: #ffd27a; }
     [hidden] { display: none !important; }
+    #splash { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center;
+              justify-content: center; gap: 18px; text-align: center; padding: 24px;
+              background: radial-gradient(circle at 50% 35%, #1d6590, #06131f 70%);
+              transition: opacity .5s, visibility .5s; }
+    #splash.gone { opacity: 0; visibility: hidden; }
+    #splash h2 { margin: 0; font-size: clamp(40px, 11vw, 92px); letter-spacing: .08em; text-shadow: 0 4px 0 #04101a; }
+    #splash h2 span { color: #ffb43a; }
+    #splash p { margin: 0; color: #a9d4ee; font-size: 18px; }
+    #splash svg { width: min(460px, 80vw); animation: bob 3s ease-in-out infinite; }
+    #splash button { width: auto; padding: 14px 44px; font-size: 20px; background: #a86a12; border-color: #ffb43a; }
+    @keyframes bob { 50% { transform: translateY(8px) rotate(-1deg); } }
+    @media (prefers-reduced-motion: reduce) { #splash svg { animation: none; } }
   </style>
 </head>
 <body>
+  <div id="splash">
+    <svg viewBox="0 0 460 150" aria-hidden="true">
+      <path fill="#9aa7b0" d="M40 95H430L398 125H68Z"/>
+      <path fill="#8e2f25" d="M62 119H404L398 125H68Z"/>
+      <path fill="#c9d3da" d="M150 95V70H185V45H255V70H300V95Z"/>
+      <path fill="#3a434b" d="M262 70V40H282V70ZM215 45V8H220V45ZM195 22H240V26H195Z"/>
+      <path fill="#c9d3da" d="M95 95Q95 78 115 78T135 95ZM325 95Q325 78 345 78T365 95Z"/>
+      <path stroke="#3a434b" stroke-width="5" d="M98 84L58 74M362 84L402 74"/>
+      <path fill="none" stroke="#9fdcff" stroke-width="4" d="M5 134q25-12 50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0"/>
+    </svg>
+    <h2>BATTLESHIPS <span>XR</span></h2>
+    <p>Hide your fleet. Hunt theirs.</p>
+    <button id="start">Start</button>
+  </div>
   <div id="menu">
     <h1>Battleships XR</h1>
     <div id="lobby">
